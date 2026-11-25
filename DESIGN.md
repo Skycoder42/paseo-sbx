@@ -33,20 +33,19 @@ oder per Clone. SBX spielt dabei noch keine Rolle.
 
 ### 2. SBX-Workspace anlegen
 
-Beim Anlegen eines neuen Workspaces steht im Dropdown neben „Lokal“ und „Worktree“
-eine dritte Option:
+Im Dialog „Neuer Workspace“ wählt man wie gewohnt Projekt und Branch. Neben den
+üblichen Feldern bietet das Plugin eine eigene Action an:
 
 ```
 Neuer Workspace
-  ┌──────────────┐
-  │ Lokal        │
-  │ Worktree     │
-  │ SBX-Sandbox  │  ◄── neu
-  └──────────────┘
+  Projekt: my-app   Host: Mac   Branch: feature/x   [In Sandbox erstellen]  ◄── neu
+                                                                  [Erstellen]
 ```
 
-Wird „SBX-Sandbox“ gewählt, übernimmt das Plugin und richtet Workspace und Sandbox
-ein. Am Ende steht ein Workspace, der in einer Sandbox läuft.
+Statt „Erstellen“ klickt man auf „In Sandbox erstellen“. Danach übernimmt das
+Plugin und richtet Sandbox und Workspace ein. Ein lokaler Workspace entsteht dabei
+nicht. Am Ende steht ein Workspace, der in einer Sandbox läuft und in der App unter
+demselben Projekt erscheint.
 
 ### 3. Mit dem Workspace arbeiten
 
@@ -69,10 +68,10 @@ Die Sandbox lebt so lange wie der Workspace:
 
 ## Ziele
 
-1. **SBX als eigene Workspace-Art.** Beim Anlegen eines Workspaces gibt es neben
-   „Lokal“ und „Worktree“ eine dritte Option **SBX-Sandbox**. Jeder SBX-Workspace läuft in
-   einer eigenen Sandbox. Lokale und Worktree-Workspaces bleiben unverändert und
-   laufen weiterhin ohne Sandbox.
+1. **SBX-Workspaces aus dem gewohnten Dialog.** Im Dialog „Neuer Workspace“ gibt
+   es eine Action **In Sandbox erstellen**. Jeder SBX-Workspace läuft in einer eigenen
+   Sandbox. Lokale und Worktree-Workspaces bleiben unverändert und laufen weiterhin
+   ohne Sandbox.
 2. **Die Kern-Features von Paseo funktionieren normal.** Nicht jedes Feature muss
    funktionieren, die Kern-Features aber schon. Dazu gehören vor allem:
    - die Git-Informationen des Workspaces sehen,
@@ -115,8 +114,9 @@ Nicht-Ziele einzelner Features mit der Einstufung „Nicht-Ziel“.
   nicht auf eigenen, direkten `sbx create`/`sbx run`-Aufrufen mit selbst
   zusammengestellten Parametern.
 - **Die sbx-env liegt im Root des Repositories.** Jedes Repository bringt seine
-  sbx-env im Root-Verzeichnis mit. Bei Worktree-Workspaces gilt damit die Datei
-  im jeweiligen Worktree, also die Fassung des ausgecheckten Branches.
+  sbx-env im Root-Verzeichnis mit. Für einen SBX-Workspace gilt die Fassung des
+  Ziel-Branches, weil das Plugin diesen vor dem Erstellen im Haupt-Checkout
+  auscheckt.
 - **Ausschließlich V3-Kits.** Das Projekt arbeitet nur mit Kits der Version 3.
   V2-Kits werden nicht unterstützt.
 - **Plugin und Kit sind beide erlaubt.** Das Projekt darf aus zwei Bestandteilen
@@ -133,24 +133,33 @@ Nicht-Ziele einzelner Features mit der Einstufung „Nicht-Ziel“.
 ## Grobes Zielbild
 
 ```
-Paseo (Host)
- └─ Projekt (lokaler Klon, sbxenv.yaml im Root)
-     ├─ Workspace „lokal“      ──► ohne Sandbox (unverändert)
-     ├─ Workspace „Worktree“   ──► ohne Sandbox (unverändert)
-     ├─ Workspace „SBX“ A      ──► sbx-env ──► Sandbox A
-     └─ Workspace „SBX“ B      ──► sbx-env ──► Sandbox B
+Paseo-App
+ ├─ Host „Mac“ (lokaler Daemon mit paseo-sbx-Plugin)
+ │   └─ Projekt (Haupt-Checkout, sbxenv.yaml im Root)
+ │       ├─ Workspace „lokal“      ──► ohne Sandbox (unverändert)
+ │       └─ Workspace „Worktree“   ──► ohne Sandbox (unverändert)
+ ├─ Host „sbx A“ (Paseo-Daemon in Sandbox A)
+ │   └─ Workspace „SBX“ A          ──► Klon des Projekts in Sandbox A
+ └─ Host „sbx B“ (Paseo-Daemon in Sandbox B)
+     └─ Workspace „SBX“ B          ──► Klon des Projekts in Sandbox B
 
 paseo-sbx
- ├─ Paseo-Plugin        – verbindet Paseo-Workspaces mit ihren Sandboxes
+ ├─ Paseo-Plugin        – legt Sandboxes, Hosts und SBX-Workspaces an
  └─ sbx-Kit (V3, opt.)  – stellt in der Sandbox bereit, was das Plugin dort braucht
 ```
+
+Jeder SBX-Workspace gehört technisch zu einem eigenen Paseo-Host. Die App zeigt ihn
+trotzdem unter demselben Projekt an, weil sie Projekte über Hosts hinweg anhand der
+Git-Remote-URL zusammenfasst.
 
 Wie die Arbeit zwischen Plugin und Kit aufgeteilt wird, ist noch offen.
 
 ## Technischer Ansatz (Wunschablauf)
 
-Erster Entwurf, wie sich die [Vision](#vision) technisch umsetzen lässt. Er beruht
-auf bisherigen Erfahrungen mit `sbx` und ist noch nicht verifiziert.
+Entwurf, wie sich die [Vision](#vision) technisch umsetzen lässt. Einstieg und
+Anlegen des Workspaces sind gegen die Plugin-API von Paseo geprüft (siehe
+[Machbarkeitsprüfung](FEASIBILITY.md), P1 und P2). Der Rest beruht auf bisherigen
+Erfahrungen mit `sbx` und ist noch nicht verifiziert.
 
 ### Kernidee
 
@@ -162,44 +171,63 @@ Deshalb funktionieren Agenten, Terminals, Dateien und Git dort ohne Sonderlogik
 
 ### Ablauf beim Anlegen eines SBX-Workspaces
 
-1. **Option wählen.** Im Dialog für einen neuen Workspace wird „SBX-Sandbox“
-   gewählt, zusammen mit dem gewünschten Branch. Ab hier übernimmt das Plugin.
-2. **Worktree anlegen.** Für den Branch wird auf dem Host ein Git-Worktree erstellt.
-3. **sbx-env prüfen.** Das Plugin prüft, ob im Root des Worktrees eine
+1. **Action auslösen.** Im Dialog „Neuer Workspace“ wählt man Projekt und Branch
+   und klickt auf „In Sandbox erstellen“. Die Action liest Projekt, Host und Branch
+   aus dem Dialog. Ab hier übernimmt das Plugin. Plan und Fortschritt zeigt es in
+   einem eigenen Modal. Der normale Erstellen-Weg des Dialogs wird nicht genutzt, es
+   entsteht also kein lokaler Workspace.
+2. **Repository finden.** Das Plugin ermittelt das Verzeichnis des Projekts auf dem
+   aktuellen Host, also den Haupt-Checkout auf dem Mac.
+3. **Ziel-Branch auschecken.** Im Haupt-Checkout wird der gewählte Branch
+   ausgecheckt bzw. neu angelegt.
+   - Hat der Haupt-Checkout uncommittete Änderungen oder ist der Branch schon in
+     einem anderen Worktree ausgecheckt, bricht das Plugin ab.
+   - Nach dem Erstellen der Sandbox (Schritt 6) stellt das Plugin den vorherigen
+     Branch wieder her. Bis dahin ist der Haupt-Checkout belegt.
+4. **sbx-env prüfen.** Das Plugin prüft, ob im Root des Haupt-Checkouts eine
    `sbxenv.yaml` liegt.
    - Fehlt sie, wird abgebrochen.
    - Liegt sie vor, geht es weiter.
-4. **Sandbox erstellen.** Aus dieser sbx-env wird eine neue Sandbox erstellt:
-   - **immer im Klon-Modus** (`sbx env create --clone`), **nie** mit eingebundenem
-     Host-Verzeichnis,
+5. **Freigabe einholen.** Das Plugin ruft `sbx env plan --clone --name …` auf und
+   zeigt den Plan im Modal: Host-Befehle, Credentials, Mounts, Ports. Die Nutzerin
+   bestätigt ihn dort oder bricht ab.
+6. **Sandbox erstellen.** Nach der Bestätigung entsteht aus dieser sbx-env eine neue
+   Sandbox:
+   - **immer im Klon-Modus** (`sbx env create --clone --force --name …`); `--force`
+     übernimmt die Freigabe aus Schritt 5,
    - nur **erstellt** (`create`), nicht gestartet mit `run`. Es wird also noch
      kein Agent gestartet.
 
-   Währenddessen zeigt Paseo eine Terminal-Ansicht. Dort sieht man den Fortschritt
-   und bestätigt die Freigabe, die `sbx env` vor dem Erstellen verlangt.
-5. **Paseo-Daemon in der Sandbox starten.** In der Sandbox wird ein Paseo-Daemon
-   gestartet.
-6. **Daemon als Host einbinden.** Das Plugin hinterlegt diesen Daemon automatisch
-   per SSH als neuen Paseo-Host.
-7. **Workspace umleiten.** Der neue Workspace wird auf diesen Host umgelenkt und
-   startet dort.
+   Der Fortschritt erscheint im Modal. Der Klon-Modus bindet das Host-Repository
+   schreibgeschützt ein; ob das akzeptabel ist, ist offen (Machbarkeitsprüfung S3).
+7. **Paseo-Daemon in der Sandbox starten.** In der Sandbox startet ein Paseo-Daemon.
+   Das Plugin wartet, bis er antwortet.
+8. **Daemon als Host einbinden.** Das Plugin hinterlegt diesen Daemon automatisch
+   per SSH als neuen Paseo-Host (`ssh://<name>.sbx`).
+9. **Workspace auf dem Sandbox-Host anlegen.** Über diesen Host legt das Plugin einen
+   Workspace für das Repository in der Sandbox an. Der Klon liegt dort unter
+   demselben Pfad wie auf dem Mac. Die App zeigt den Workspace unter demselben
+   Projekt wie die übrigen Workspaces. Das Modal meldet den Abschluss.
 
 Ab diesem Punkt arbeitet man im SBX-Workspace wie in jedem anderen Workspace.
 
 ```
-Paseo-App
-   │  „SBX-Sandbox“ + Branch
+Paseo-App, Dialog „Neuer Workspace“
+   │  [In Sandbox erstellen]  (Projekt, Branch)
    ▼
-paseo-sbx-Plugin (Host)
-   ├─ 1. git worktree add <branch>
-   ├─ 2. sbxenv.yaml vorhanden?  ── nein ──► Abbruch
-   ├─ 3. sbx env create --clone   (Freigabe im Terminal)
-   ├─ 4. Paseo-Daemon in der Sandbox starten
-   ├─ 5. Daemon per SSH als Paseo-Host hinterlegen
-   └─ 6. Workspace auf diesen Host umleiten
+paseo-sbx-Plugin (Mac)                                   Modal
+   ├─ 2. Haupt-Checkout des Projekts ermitteln
+   ├─ 3. git checkout <branch>     ── nicht sauber ──► Abbruch
+   ├─ 4. sbxenv.yaml vorhanden?    ── nein ──────────► Abbruch
+   ├─ 5. sbx env plan --clone      ──────────────────► Plan, Bestätigung
+   ├─ 6. sbx env create --clone --force ─────────────► Fortschritt
+   │     danach vorherigen Branch wiederherstellen (zu 3.)
+   ├─ 7. warten, bis der Paseo-Daemon in der Sandbox antwortet
+   ├─ 8. Daemon per SSH als Paseo-Host hinterlegen
+   └─ 9. Workspace auf diesem Host anlegen ──────────► fertig
                  │
                  ▼
-        Sandbox (Klon des Worktrees)
+        Sandbox (Klon des Haupt-Checkouts)
           └─ Paseo-Daemon ◄── SSH ── Paseo-App
 ```
 
@@ -211,7 +239,7 @@ nicht im Detail besprochen:
 | Ereignis | Technisch |
 |---|---|
 | Paseo wird gestartet | Sandbox bei Bedarf starten, danach den Paseo-Daemon darin, sodass der Host wieder erreichbar ist. |
-| Workspace wird archiviert | Sandbox mit `sbx env rm` entfernen und den Paseo-Host austragen. Was mit dem Worktree auf dem Host passiert, ist noch offen. |
+| Workspace wird archiviert | Sandbox mit `sbx env rm` entfernen und den Paseo-Host austragen. Das Archivieren geschieht auf dem Sandbox-Host, das Plugin auf dem Mac muss davon erst erfahren (Machbarkeitsprüfung P3). |
 
 ### Was aus dem Ansatz folgt
 
@@ -221,7 +249,7 @@ Beobachtungen zum Wunschablauf, keine Entscheidungen:
   Sandbox verfügbar sein. Das wäre eine typische Aufgabe für das mitgelieferte
   V3-Kit.
 - **Code-Änderungen leben in der Sandbox.** Im Klon-Modus arbeitet der Agent auf
-  einer Kopie im Container. Der Worktree auf dem Host bleibt unverändert. Commits
+  einer Kopie im Container. Der Haupt-Checkout auf dem Host bleibt unverändert. Commits
   aus der Sandbox sind auf dem Host über das Git-Remote `sandbox-<name>`
   erreichbar.
 - **Ein Name pro Workspace.** Jede Sandbox braucht einen eindeutigen Namen
@@ -268,7 +296,7 @@ an, was für SBX-Workspaces gilt:
 | # | Feature | Beschreibung | Einstufung |
 |---|---|---|---|
 | W1 | Projekt registrieren | Lokales Verzeichnis als Projekt anlegen oder ein GitHub-Repo klonen. | Nicht betroffen: Projekte entstehen ohne SBX, ein lokaler Klon ist Voraussetzung. |
-| W2 | Lokaler Workspace | Workspace direkt im Projektverzeichnis. | Nicht betroffen: bleibt eine eigene Option ohne Sandbox. SBX kommt als dritte Option hinzu. |
+| W2 | Lokaler Workspace | Workspace direkt im Projektverzeichnis. | Nicht betroffen: bleibt eine eigene Option ohne Sandbox. SBX kommt als eigene Action im Dialog hinzu. |
 | W3 | Worktree-Workspace | Workspace als Git-Worktree: neuer Branch, bestehender Branch oder Checkout eines PRs/MRs. | Nicht betroffen: wie W2. |
 | W4 | Workspace-Setup | Setup-Befehle beim Anlegen eines Workspaces, inkl. Übernahme ignorierter Dateien in Worktrees (`worktree-include`). | Pflicht |
 | W5 | Workspace verwalten | Umbenennen, archivieren, Hintergrund-Workspaces, gemergte PR-Workspaces automatisch archivieren. | Pflicht |
@@ -360,7 +388,7 @@ Stand 2026-11-25 auf dem Entwicklungsrechner:
 
 - Braucht es neben dem Plugin auch ein Kit, und wie teilen sich beide die Arbeit?
   (Der [Wunschablauf](#technischer-ansatz-wunschablauf) spricht für ein Kit.)
-- Erlaubt die Plugin-Schnittstelle von Paseo, eine eigene Option im
-  Workspace-Dropdown anzubieten und einen Workspace auf einen anderen Host
-  umzuleiten?
-- Was passiert beim Archivieren mit dem Worktree auf dem Host?
+- Kann das Plugin nach dem Anlegen direkt in den neuen SBX-Workspace springen? Die
+  Action im Dialog hat dafür keine Navigation (Machbarkeitsprüfung P2).
+- Was passiert beim Archivieren mit Commits in der Sandbox, die weder gepusht noch
+  über `sandbox-<name>` geholt wurden?
