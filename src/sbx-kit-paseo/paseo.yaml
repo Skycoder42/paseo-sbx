@@ -1,0 +1,60 @@
+# syntax=docker/sandbox-kit:3@sha256:adbc0d1ea63451871d5d78111120bb29f2fd2b265e63d39c664ae2c3d722c805
+# yaml-language-server: $schema=https://raw.githubusercontent.com/docker/sandbox-kit-spec/main/schema/kit.schema.json
+schemaVersion: "3"
+kind: mixin
+displayName: Paseo daemon
+author: Skycoder42
+description: >-
+  Installs the Paseo daemon at a pinned version, with its own Node under
+  /opt/paseo. Starts it on every boot on 127.0.0.1:6767, reachable from the
+  host through `ssh <name>.sbx`.
+sourceUrl: https://github.com/Skycoder42/paseo-sbx/tree/main/src/sbx-kit-paseo
+licenses:
+  - BSD-3-Clause # this kit
+  - Apache-2.0 # Paseo
+version: "${{ kit.args.paseoVersion }}"
+
+args:
+  paseoVersion:
+    default: "0.17.4"
+    pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
+    description: Paseo release to install (must match the Paseo app on the host)
+    buildArg: PASEO_VERSION
+  defaultShell:
+    default: bash
+    pattern: '^\w+$'
+    description: Default shell to use by the Paseo daemon
+
+provides:
+  - "paseo@${{ kit.args.paseoVersion }}"
+
+capabilities:
+  - type: com.docker.sandbox/long-running@1
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      startup:
+        - description: Run the Paseo daemon
+          background: true
+          # sbx starts every hook with SHELL=/bin/sh, thus it needs to
+          # explicitly set the desired shell
+          command: |
+            [ -f /etc/sandbox-persistent.sh ] && . /etc/sandbox-persistent.sh
+            export PASEO_LISTEN=127.0.0.1:6767
+            SHELL="$(command -v "${{ kit.args.defaultShell }}" || echo /bin/sh)"
+            export SHELL
+            exec paseo daemon run
+          # A startup command sees only the env names it declares, the paseo
+          # daemon needs those as they are passed to its terminals and agents
+          # Based on the env vars the claude kit sets
+          env:
+            - HTTP_PROXY
+            - HTTPS_PROXY
+            - NO_PROXY
+            - http_proxy
+            - https_proxy
+            - no_proxy
+            - SSL_CERT_FILE
+            - SSL_CERT_DIR
+            - REQUESTS_CA_BUNDLE
+            - CURL_CA_BUNDLE
+            - NODE_EXTRA_CA_CERTS
