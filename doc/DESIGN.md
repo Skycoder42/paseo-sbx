@@ -198,8 +198,10 @@ Deshalb funktionieren Agenten, Terminals, Dateien und Git dort ohne Sonderlogik
    - nur **erstellt** (`create`), nicht gestartet mit `run`. Es wird also noch
      kein Agent gestartet.
 
-   Der Fortschritt erscheint im Modal. Der Klon-Modus bindet das Host-Repository
-   schreibgeschützt ein; ob das akzeptabel ist, ist offen (Machbarkeitsprüfung S3).
+   Der Fortschritt erscheint im Modal. Der Arbeitsordner ist ein privater Klon im
+   Container, kein Mount. Das Host-Repository wird nur als schreibgeschützte
+   Klon-Quelle unter `/run/sandbox/source` eingebunden; das ist akzeptiert
+   (Machbarkeitsprüfung S3).
 7. **Paseo-Daemon in der Sandbox starten.** In der Sandbox startet ein Paseo-Daemon.
    Das Plugin wartet, bis er antwortet.
 8. **Daemon als Host einbinden.** Das Plugin hinterlegt diesen Daemon automatisch
@@ -326,7 +328,7 @@ die Anbindung der Sandbox an Paseo an grundsätzlicher Stelle nicht stimmt.
 | G1 | Git-Status und Diff | Änderungen des Workspaces sehen (unified/side-by-side), Diff-Statistik. | Pflicht (gesetzt) |
 | G2 | Review-Kommentare | Kommentare im Diff anlegen und an den Agenten geben. | Pflicht |
 | G3 | Branches | Branch anzeigen, wechseln (inkl. Stash), Basis-Branch ändern. | Pflicht |
-| G4 | Commit, Pull, Push | Änderungen committen, pullen und pushen; Commit-Historie ansehen. | Optional: hängt davon ab, ob die sbx-env der Sandbox das erlaubt. |
+| G4 | Commit, Pull, Push | Änderungen committen, pullen und pushen; Commit-Historie ansehen. | Optional: Push und Pull funktionieren, wenn die sbx-env ein Secret für das Git-Remote konfiguriert. |
 | G5 | Pull Requests | PR/MR-Status und Checks sehen, mergen, lokal mergen, Basis-Branch einmergen. | Nicht-Ziel |
 
 ### Dateien und Editor
@@ -344,7 +346,7 @@ die Anbindung der Sandbox an Paseo an grundsätzlicher Stelle nicht stimmt.
 | # | Feature | Beschreibung | Einstufung |
 |---|---|---|---|
 | T1 | Terminals | Terminals im Workspace öffnen, inkl. Terminal-Profilen. | Pflicht |
-| T2 | Workspace-Skripte | Konfigurierte Skripte (z. B. Dev-Server) starten und stoppen, inkl. Port-Zuweisung. | Pflicht |
+| T2 | Workspace-Skripte | Konfigurierte Skripte (z. B. Dev-Server) starten und stoppen, inkl. Port-Zuweisung. | Pflicht; Skripte mit dauerhaftem Port optional (Nice-to-have) |
 | T3 | Browser | Eingebetteter Browser-Tab, z. B. für die laufende App; Browser-Tools für den Agenten. | Nicht-Ziel |
 
 ### Automatisierung
@@ -376,6 +378,9 @@ Stand 2026-11-25 auf dem Entwicklungsrechner:
   laufen laut CLI als „trusted, unsandboxed plugins“.
 - `sbx` v0.54.1. `sbx env` und `sbx kit` sind dort als **experimentell**
   markiert und können sich noch ändern. Das ist ein Risiko für das Projekt.
+- Jede Sandbox ist eine eigene MicroVM mit eigenem Docker-Daemon. Der
+  Ressourcenbedarf mehrerer paralleler SBX-Workspaces ist nicht gemessen und wird
+  als Risiko akzeptiert (Machbarkeitsprüfung S10).
 - `sbx create` kennt zwei Arten, das Repository in die Sandbox zu bringen: das
   Host-Verzeichnis einbinden (Standard) oder mit `--clone` einen privaten Klon im
   Container anlegen. Im zweiten Fall sind die Commits des Agenten auf dem Host über
@@ -391,4 +396,6 @@ Stand 2026-11-25 auf dem Entwicklungsrechner:
 - Kann das Plugin nach dem Anlegen direkt in den neuen SBX-Workspace springen? Die
   Action im Dialog hat dafür keine Navigation (Machbarkeitsprüfung P2).
 - Was passiert beim Archivieren mit Commits in der Sandbox, die weder gepusht noch
-  über `sandbox-<name>` geholt wurden?
+  über `sandbox-<name>` geholt wurden? `sbx rm` löscht sie nach einer Warnung.
+  Geholte Branches bleiben unter `refs/sandboxes/<name>/*` im Host-Repo erhalten
+  (Machbarkeitsprüfung S2, Spike 1).

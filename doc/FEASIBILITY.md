@@ -47,7 +47,10 @@ Sandbox). Paseo nutzt das System-`ssh` und kann diesen Zugang direkt verwenden.
    Workspace (P2).
 3. **Worktree und `sbx env create --clone` vertragen sich nicht.** `sbx` lehnt den
    Klon-Modus aus einem Git-Worktree ausdrücklich ab. Außerdem bindet `--clone`
-   das Host-Repo schreibgeschützt ein.
+   das Host-Repo schreibgeschützt als Klon-Quelle ein. Das ist unkritisch, weil
+   der Arbeitsordner selbst ein Klon im Container bleibt (S3). *Erledigt:* Das
+   Design checkt den Ziel-Branch im Haupt-Checkout aus und erstellt daraus die
+   Sandbox (Ausweg a aus S2). Spike 1 hat bestätigt, dass das trägt.
 
 Dazu kommt ein strukturelles Thema: **Plugin-Hooks feuern nur auf dem Daemon, dem
 der Workspace gehört.** Wird der SBX-Workspace auf dem Sandbox-Host archiviert,
@@ -71,28 +74,28 @@ zeigen (siehe [Spike-Kandidaten](#spike-kandidaten)).
 | P8 | Plugins aktiviert | geklärt | niedrig |
 | P9 | Stabilität der Plugin-API | geklärt | mittel |
 | H1 | Funktionsweise von SSH-Hosts in Paseo | geklärt | niedrig |
-| H2 | Projektzuordnung über Hosts hinweg | geklärt | niedrig |
+| H2 | Projektzuordnung über Hosts hinweg | geklärt; `origin` in der Sandbox muss umgestellt werden (Spike 1) | mittel |
 | H3 | Viele Hosts, Offline-Hosts, Aufräumen | teilweise, Spike nötig | mittel |
 | H4 | Paseo-Daemon headless in der Sandbox | geklärt | niedrig |
 | H5 | Versionsgleichheit App ↔ Sandbox-Daemon | teilweise, Spike nötig | mittel |
 | H6 | Identität des Sandbox-Daemons | geklärt | niedrig |
 | H7 | Einstellungen pro Host | geklärt | mittel |
 | S1 | sbx-env ohne Agent-Start | geklärt | niedrig |
-| S2 | Worktree als Klon-Quelle | **widerlegt** | **hoch** |
-| S3 | Klon-Modus ohne Host-Mount | widerlegt (Entscheidung nötig) | mittel |
+| S2 | Worktree als Klon-Quelle | erledigt (Ausweg a durch Spike 1 bestätigt) | niedrig |
+| S3 | Klon-Modus ohne Host-Mount | erledigt (schreibgeschützte Klon-Quelle akzeptiert) | niedrig |
 | S4 | Freigabe bei `sbx env create` | geklärt | mittel |
 | S5 | Paseo-Daemon dauerhaft in der Sandbox | geklärt | niedrig |
 | S6 | Sandbox nach Neustart wieder starten | teilweise | niedrig |
 | S7 | Sandbox beim Archivieren entfernen | geklärt | mittel |
-| S8 | Agent-Credentials in der Sandbox | teilweise, Spike nötig | mittel |
-| S9 | Git-Push/Pull aus der Sandbox | teilweise | niedrig |
-| S10 | Ressourcenbedarf mehrerer Sandboxes | teilweise, Spike nötig | mittel |
+| S8 | Agent-Credentials in der Sandbox | geklärt (funktioniert) | niedrig |
+| S9 | Git-Push/Pull aus der Sandbox | geklärt (mit konfiguriertem Secret) | niedrig |
+| S10 | Ressourcenbedarf mehrerer Sandboxes | Risiko akzeptiert, kein Spike | mittel |
 | S11 | Stabilität von `sbx env`, `kit`, `ssh` | geklärt | mittel |
 | S12 | Governance für lokale Kits | geklärt | niedrig |
 | K1 | SSH vom Mac in die Sandbox | geklärt | niedrig |
 | K2 | VS Code in der Sandbox öffnen | teilweise, Spike nötig | mittel |
 | K3 | Andere Editoren | teilweise | niedrig |
-| K4 | Ports von Workspace-Skripten | Spike nötig | mittel |
+| K4 | Ports von Workspace-Skripten | optional (Nice-to-have), Spike nötig | niedrig |
 
 Die [Feature-Abdeckung](#feature-abdeckung) ordnet die Ergebnisse den Features aus
 dem Design zu.
@@ -427,9 +430,16 @@ eine Voraussetzung für die Nutzerinnen und Nutzer, kein Blocker.
 - **Bedingung:** Der Klon in der Sandbox muss als `origin` dieselbe echte
   Remote-URL haben wie das Projekt auf dem Mac, keinen Dateipfad.
 
-**Bewertung:** geklärt. Wie es konkret aussieht, zeigt sich im Spike zu P2.
+**Nachtrag (Spike 1, 2026-11-26):** Die Bedingung ist von sich aus nicht erfüllt.
+Im Klon zeigt `origin` auf die Klon-Quelle `/run/sandbox/source`. Ohne Anpassung
+landet der Workspace in der App vermutlich unter einem eigenen Projekt. Eine
+Lösungsidee steht in S2 (`origin` nach dem Anlegen umstellen). Das ist **nur eine
+Idee** und muss vor der Umsetzung genau geprüft werden.
 
-**Blocker-Potenzial:** niedrig
+**Bewertung:** geklärt. `origin` in der Sandbox muss umgestellt werden. Wie es
+konkret aussieht, zeigt sich im Spike zu P2.
+
+**Blocker-Potenzial:** mittel
 
 ### H3 – Viele Hosts, Offline-Hosts, Aufräumen
 
@@ -729,9 +739,55 @@ v0.54.1). Damit ist die Frage, ob der Klon alle Branches enthält, für das Anle
 nicht mehr wichtig. Offen bleibt, ob Ausweg a in der Praxis trägt, einschließlich
 des Rückwegs der Commits.
 
-**Bewertung:** **widerlegt**. Spike nötig, um Ausweg a zu bestätigen.
+**Spike 1 (2026-11-26):** Ausweg a trägt. Getestet mit sbx v0.54.1, dem Agenten
+`shell` und einem Wegwerf-Repo mit lokalem `origin`:
 
-**Blocker-Potenzial:** **hoch**
+- **Ablauf:** Ziel-Branch im Haupt-Checkout auschecken,
+  `sbx env create . --clone --force --name …` ausführen, danach den vorherigen
+  Branch wiederherstellen. `create` dauerte rund 19 Sekunden, einschließlich des
+  ersten Image-Downloads (215 MB), und lässt die Sandbox laufend zurück.
+- **Zeitpunkt des Klons:** Der Klon entsteht während `create`. Der Branch auf dem
+  Host kann direkt danach zurückgesetzt werden. Die Sandbox behält den Ziel-Branch,
+  auch nach Stop und Start. Commits und uncommittete Dateien in der Sandbox
+  überstehen Stop und Start, es wird nicht neu geklont.
+- **Inhalt des Klons:** Der Ziel-Branch ist ausgecheckt und steht auf dem
+  erwarteten Commit. Alle lokalen Branches des Hosts sind als `origin/*` sichtbar,
+  auch nicht gepushte. Uncommittete Änderungen auf dem Host kommen nicht mit.
+- **`origin` in der Sandbox** zeigt auf die Klon-Quelle `/run/sandbox/source`,
+  nicht auf das echte Remote. Das hat Folgen für H2 und S9.
+- **Rückweg:** `git fetch sandbox-<name>` auf dem Host holt die Commits nach
+  `refs/remotes/sandbox-<name>/*` und spiegelt sie nach `refs/sandboxes/<name>/*`.
+  Danach lässt sich der Branch per Fast-Forward übernehmen.
+- **Gestoppte Sandbox:** `sbx stop` entfernt das Remote `sandbox-<name>` vom Host,
+  beim nächsten Start stellt `sbx` es wieder her. Ein Fetch schlägt in der
+  Zwischenzeit fehl und startet die Sandbox nicht. Erhalten bleiben die Refs unter
+  `refs/sandboxes/<name>/*` mit dem Stand des letzten Fetch.
+- **Mehrere Sandboxes** aus demselben Repo funktionieren nebeneinander, jede mit
+  eigenem Remote.
+- **Entfernen** (`sbx rm` und `sbx env rm`): Das Remote verschwindet,
+  `refs/sandboxes/<name>/*` bleibt im Host-Repo zurück. Nicht geholte Commits gehen
+  verloren. `sbx` warnt davor, löscht mit `--force` aber trotzdem.
+- **Abbruchfälle:** Ist der Branch schon in einem anderen Worktree ausgecheckt,
+  verweigert Git den Checkout. Bei uncommitteten Änderungen verweigert Git ihn nur,
+  wenn sich die betroffenen Dateien zwischen den Branches unterscheiden. Sonst
+  nimmt `checkout` die Änderungen still mit. Das Plugin muss deshalb selbst prüfen
+  (z. B. mit `git status --porcelain`).
+
+Folgerungen für die Umsetzung. Beides ist **nur eine Idee** und muss vor der
+Umsetzung genau geprüft werden:
+
+- Nach dem Anlegen `origin` in der Sandbox auf die echte Remote-URL des Hosts
+  umstellen, z. B. per `sbx exec <name> git remote set-url origin <url>`. Die
+  Klon-Quelle könnte unter einem anderen Namen erhalten bleiben. Damit wären die
+  Bedingung aus H2 und der Push aus S9 erfüllt.
+- Vor dem Entfernen der Sandbox `git fetch sandbox-<name>` ausführen (die Sandbox
+  muss dafür laufen), damit keine Commits verloren gehen. Die Refs unter
+  `refs/sandboxes/<name>/*` danach gezielt aufräumen oder bewusst als Sicherung
+  behalten.
+
+**Bewertung:** **erledigt**. Ausweg a ist durch Spike 1 bestätigt.
+
+**Blocker-Potenzial:** niedrig
 
 ### S3 – Klon-Modus ohne Host-Mount
 
@@ -742,16 +798,18 @@ des Rückwegs der Commits.
 „architecture“). Standardmäßig kommt außerdem der Skills-Store schreibgeschützt
 dazu (abschaltbar mit `sandboxOptions.skills: off`).
 
-Das widerspricht der Formulierung im Design „nie mit eingebundenem
-Host-Verzeichnis“. Zu entscheiden ist:
+Der Arbeitsordner, in dem der Agent arbeitet, ist trotzdem kein Mount, sondern
+ein privater Klon im Container. Er liegt unter demselben Pfad wie auf dem Mac
+(siehe P2).
 
-- Reicht ein schreibgeschützter Mount, weil das eigentliche Ziel „der Agent
-  schreibt nicht ins Host-Repo“ ist?
-- Oder braucht es Ausweg b aus S2?
+**Entscheidung:** Der schreibgeschützte Mount unter `/run/sandbox/source` ist in
+Ordnung. Gemeint war im Design nur, dass der Arbeitsordner nicht per Mount in die
+Sandbox kommt, und das erfüllt der Klon-Modus. Ausweg b aus S2 ist dafür nicht
+nötig.
 
-**Bewertung:** widerlegt, Entscheidung nötig
+**Bewertung:** erledigt (Bedenken widerlegt)
 
-**Blocker-Potenzial:** mittel
+**Blocker-Potenzial:** niedrig
 
 ### S4 – Freigabe bei `sbx env create`
 
@@ -854,9 +912,12 @@ die der Paseo-Daemon startet?
   „Not verified yet: whether Paseo's Claude provider works with the claude kit's
   proxy-managed credentials.“
 
-**Bewertung:** teilweise, Spike nötig
+**Nachtrag:** Inzwischen geklärt. Agenten, die der Paseo-Daemon in der Sandbox
+startet, nutzen die vom Proxy verwalteten Credentials; das funktioniert.
 
-**Blocker-Potenzial:** mittel
+**Bewertung:** geklärt
+
+**Blocker-Potenzial:** niedrig
 
 ### S9 – Git-Push/Pull aus der Sandbox
 
@@ -872,7 +933,15 @@ die der Paseo-Daemon startet?
 - Zurück auf den Host kommt der Code über das Remote `sandbox-<name>`. Seit
   v0.54.0 geht das nur bei laufender Sandbox.
 
-**Bewertung:** teilweise
+**Nachtrag:** Inzwischen geklärt. Push und Pull aus der Sandbox funktionieren,
+sofern in der sbx-env ein passendes Secret für das Git-Remote konfiguriert ist.
+Ohne Secret bleibt nur der Rückweg über `sandbox-<name>`.
+
+**Nachtrag (Spike 1, 2026-11-26):** Im Klon zeigt `origin` auf die Klon-Quelle
+`/run/sandbox/source`, nicht auf das echte Remote. Für Push und Pull gegen das
+echte Remote muss `origin` zuerst umgestellt werden (siehe S2 und H2).
+
+**Bewertung:** geklärt (Voraussetzung: konfiguriertes Secret)
 
 **Blocker-Potenzial:** niedrig (G4 ist optional)
 
@@ -890,7 +959,11 @@ die der Paseo-Daemon startet?
 - Lokale Kits brauchen zusätzlich eine Builder-Sandbox.
 - Eine belastbare Zahl für „wie viele parallel“ gibt es nicht.
 
-**Bewertung:** teilweise, Spike nötig (Messung)
+**Entscheidung:** Kein Spike. Der Ressourcenbedarf wird als Risiko akzeptiert.
+Wie viele SBX-Workspaces parallel tragen, zeigt sich im Betrieb; begrenzen lässt
+sich der Bedarf je Sandbox über `sandboxOptions`.
+
+**Bewertung:** Risiko akzeptiert, kein Spike
 
 **Blocker-Potenzial:** mittel
 
@@ -1014,9 +1087,13 @@ werden. Auf dem Entwicklungsrechner ist nichts eingeschränkt.
   - Paseos eingebauter Service-Proxy, der alle Skripte über einen Port bedient
     (`PASEO_SERVICE_PROXY_PUBLIC_BASE_URL`)
 
-**Bewertung:** Spike nötig
+**Entscheidung:** Optional. Workspace-Skripte mit dauerhaftem Port (z. B.
+Dev-Server) sind ein Nice-to-have. Skripte ohne Port, etwa Build oder Tests,
+betrifft das nicht.
 
-**Blocker-Potenzial:** mittel
+**Bewertung:** optional, Spike nötig, falls umgesetzt
+
+**Blocker-Potenzial:** niedrig
 
 ---
 
@@ -1031,7 +1108,7 @@ Desktop-Funktionen sperrt die App bei Remote-Hosts.
 |---|---|---|---|
 | W4 | Workspace-Setup | teilweise | `worktree.setup` läuft auf dem Daemon, der den Worktree anlegt. Ein Workspace ohne Worktree braucht `paseo workspace setup`. `worktree-include` kopiert nur auf demselben Host. Ignorierte Dateien wie `.env` fehlen im Klon und müssten vom Plugin übertragen werden. |
 | W5 | Workspace verwalten | teilweise | Umbenennen und Archivieren funktionieren als RPC. Das Archivieren auf dem Sandbox-Host erreicht das Plugin aber nicht (P3). |
-| A1–A3 | Agent starten, Chat, Berechtigungen | im Spike belegt | Provider-CLIs und Credentials müssen in der Sandbox sein (S8). |
+| A1–A3 | Agent starten, Chat, Berechtigungen | im Spike belegt | Provider-CLIs müssen in der Sandbox sein; die Credentials über den Proxy funktionieren (S8). |
 | A4 | Rewind und Fork | teilweise | „Fork in neuen Workspace“ legt einen Worktree **in derselben Sandbox** an statt einer neuen Sandbox. Das widerspricht „eine Sandbox pro Workspace“. |
 | A5 | Subagenten | laut Code ok | – |
 | A6 | Session-Import | laut Code ok | Es sind nur Sessions sichtbar, die in der Sandbox entstanden sind. |
@@ -1041,7 +1118,7 @@ Desktop-Funktionen sperrt die App bei Remote-Hosts.
 | E1 | In VS Code öffnen | Lücke | Eingebaute Funktion bei Remote-Hosts deaktiviert, das Plugin muss eine eigene Aktion bauen (K2). |
 | E3–E5 | Explorer, Datei-Links, Upload | laut Code ok | Upload auf Remote-Hosts ist ausdrücklich unterstützt. |
 | T1 | Terminals | im Spike belegt | Workaround für `SHELL=/bin/sh` nötig. Terminal-Profile sind host-weit. |
-| T2 | Workspace-Skripte | Lücke | Ports sind vom Mac aus nicht erreichbar (K4). |
+| T2 | Workspace-Skripte | Lücke (optional) | Ports sind vom Mac aus nicht erreichbar (K4). Skripte mit dauerhaftem Port sind ein Nice-to-have. |
 | X1 | Einstellungen | teilweise | Viele Einstellungen gelten pro Host (H7). |
 | X2 | Sprachmodus und Diktat | Spike nötig | Läuft im Sandbox-Daemon (vermutet). Jede Sandbox würde Sprachmodelle laden; Alternative OpenAI-Backend oder Abschalten. |
 | X3 | Benachrichtigungen | laut Code ok | Kommen über die Host-Verbindung. |
@@ -1059,20 +1136,24 @@ ergeben sich diese Punkte:
    Dialog „Neuer Workspace“, mit Plan und Fortschritt in einem Modal (P1).
 2. **Worktree und Klon (Schritte 2 und 4).** Diese Kombination ist nicht möglich.
    *Entschieden:* Ziel-Branch im Haupt-Checkout auschecken und daraus klonen
-   (Ausweg a aus S2). Offen ist, ob der schreibgeschützte Mount akzeptabel ist
-   (S3).
+   (Ausweg a aus S2). Der schreibgeschützte Mount der Klon-Quelle ist
+   akzeptiert (S3).
 3. **Umleiten (Schritt 7).** *Entschieden:* Das Plugin legt den Workspace direkt
    auf dem Sandbox-Host an. Einen lokalen Workspace gibt es nicht (P2).
 4. **Archivieren.** Der Auslöser liegt auf dem Sandbox-Daemon, nicht beim Plugin
    auf dem Mac. Es braucht eine Beobachtung über Daemon-Grenzen hinweg (P3).
+   *Entschieden:* So akzeptiert. Wie die Beobachtung genau aussieht, wird bei der
+   Umsetzung betrachtet (Kandidat: Lösungsidee aus P3).
 5. **Paseo-Start.** Das übernimmt voraussichtlich Paseos Wiederverbinden über SSH
    ohne eigenes Zutun des Plugins (S6). Im Gegenzug bleibt keine Sandbox gestoppt,
-   solange ihr Host aktiv ist (H3).
+   solange ihr Host aktiv ist (H3). *Entschieden:* So akzeptiert. Die Details
+   werden bei der Umsetzung betrachtet.
 6. **Freigabe-Terminal (Schritt 4).** *Entschieden:* kein Terminal. Das Plugin
    zeigt die Ausgabe von `sbx env plan` im Modal und ruft nach der Bestätigung
    `sbx env create --force` auf (P5, S4).
 
-Offen sind noch die Punkte 4 und 5 sowie die Frage zum Mount aus Punkt 2.
+Alle Punkte sind entschieden. Die Punkte 4 und 5 sind als Abweichung akzeptiert
+und werden bei der Umsetzung genauer betrachtet.
 
 ## Spike-Kandidaten
 
@@ -1081,15 +1162,14 @@ Planung der Spikes erfolgt gemeinsam.
 
 | Priorität | Spike | Klärt |
 |---|---|---|
-| 1 | **Klon-Strategie**: Trägt Ausweg a aus S2 (Branch im Haupt-Checkout auschecken, mit `--clone` erstellen, Branch zurücksetzen) mit sbx v0.54.1, inklusive Rückweg der Commits? | S2, S3, S9 |
+| 1 | ~~**Klon-Strategie**: Trägt Ausweg a aus S2 (Branch im Haupt-Checkout auschecken, mit `--clone` erstellen, Branch zurücksetzen) mit sbx v0.54.1, inklusive Rückweg der Commits über `sandbox-<name>`?~~ **Erledigt (2026-11-26):** Ausweg a trägt, Ergebnisse in S2 | S2, H2 |
 | 2 | **Workspace auf dem Sandbox-Host per Plugin anlegen**: Action im Dialog, `hosts.add` und `hosts.client(id).workspaces.create` aus dem Plugin; Darstellung in der App (Gruppierung, Host-Badge); gibt es einen Weg, direkt in den neuen Workspace zu springen? | P2, P6, H2 |
 | 3 | **Lebenszyklus über Daemon-Grenzen**: Archivieren auf dem Sandbox-Host beobachten (Kandidat: Plugin auf beiden Daemons, Abgleich per SSH, siehe P3), Sandbox entfernen, Host austragen; Routine-Check für Offline-Hosts (siehe H3); verschwinden die Einträge toter Hosts aus der App? | P3, H3, S7 |
 | 4 | **Freigabe über den Plan**: `sbx env plan` ohne TTY aus dem Plugin, Anzeige im Modal, `create --force` danach; Fortschritt per Subscription | P5, S4 |
 | 5 | **Durchstich mit aktuellen Versionen**: Paseo 0.17.4 im Kit, sbx 0.54.1, `ssh -W` über `<name>.sbx`, Verhalten nach Neustart, Versionsabweichung | K1, S5, S6, H5 |
-| 6 | **Agenten-Umgebung**: Credentials über Proxy, Nutzungsanzeige, Sprachmodus, Übernahme von Einstellungen | S8, X2, X5, H7 |
+| 6 | **Agenten-Umgebung**: Nutzungsanzeige, Sprachmodus, Übernahme von Einstellungen | X2, X5, H7 |
 | 7 | **VS Code aus dem Plugin**: eigene Aktion mit `code --remote ssh-remote+…`, Verhalten von Extensions | K2 |
-| 8 | **Skript-Ports**: Weiterleitung vom Mac in die Sandbox | K4 |
-| 9 | **Ressourcen**: Speicher- und Plattenbedarf mehrerer paralleler Sandboxes | S10 |
+| 8 | **Skript-Ports** (optional): Weiterleitung vom Mac in die Sandbox | K4 |
 
 ## Bereits durch den Spike bewiesen
 

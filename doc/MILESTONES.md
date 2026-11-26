@@ -1,0 +1,805 @@
+# paseo-sbx – Meilensteine
+
+> Schneidet die Umsetzung von [DESIGN.md](DESIGN.md) in kleine, prüfbare Schritte.
+> Grundlage sind die Ergebnisse der [Machbarkeitsprüfung](FEASIBILITY.md).
+
+Stand: 2026-11-26
+
+## Regeln für jeden Meilenstein
+
+1. **Abgeschlossen.** Jeder Meilenstein endet mit einem Inkrement, das sich für sich
+   allein ausprobieren lässt. Es baut nur auf früheren Meilensteinen auf, nie auf
+   späteren.
+2. **Minimal.** Ein Meilenstein enthält nur, was für sein Inkrement nötig ist.
+   Alles andere steht unter **Nicht enthalten** und kommt später.
+3. **Prüfbar.** Die **Abnahme** besteht aus konkreten Prüfschritten mit erwartetem
+   Ergebnis. Ein Meilenstein ist fertig, wenn alle Schritte bestanden sind.
+   Was sich automatisieren lässt, wird automatisiert (Unit-Tests, Testskript unter
+   `tests/` oder CI). Der Rest wird als Checkliste von Hand geprüft.
+4. **Risiko zuerst.** Die Reihenfolge folgt dem Blocker-Potenzial aus der
+   Machbarkeitsprüfung. Was ein Ziel aus dem Design gefährden kann, kommt früh.
+
+Schlägt eine Abnahme fehl, weil eine Annahme aus der Machbarkeitsprüfung nicht
+hält, wird das dort nachgetragen, und der Meilenstein wird neu geschnitten.
+
+## Gemeinsame Testumgebung
+
+Alle Abnahmen nutzen dieselbe Umgebung, damit Ergebnisse vergleichbar bleiben.
+
+| Baustein | Festlegung |
+|---|---|
+| Versionen | Die im Kit gepinnte Paseo-Version (zu Beginn 0.17.4), App und Mac-Daemon auf derselben Version. `sbx` v0.54.1 bzw. die in `sbx/tool/install-sbx.sh` gepinnte Version. Abweichungen werden in der Abnahme notiert. |
+| Mac-Daemon | `"pluginsEnabled": true` in `~/.paseo/config.json` (P8), `sbx setup ssh` eingerichtet (K1). |
+| Test-Repo | Ein kleines Wegwerf-Repository, das in M1 entsteht (`tests/fixture-repo/` als Vorlage). `origin` zeigt auf eine echte GitHub-URL, damit die Projektgruppierung (H2) prüfbar ist. Im Root liegt eine `sbxenv.yaml`, die das Kit aus M1 einbindet, als lokalen Pfad oder ab M2 aus der Registry. Agent `shell`, sofern ein Meilenstein nichts anderes sagt. |
+| Aufräumen | Nach jeder Abnahme: Test-Sandboxes mit `sbx rm --force` entfernen, Test-Hosts mit `paseo host rm` austragen. |
+
+## Übersicht
+
+| # | Meilenstein | Inkrement in einem Satz | Klärt |
+|---|---|---|---|
+| **Phase A – Kit und Infrastruktur (ohne Plugin)** ||||
+| M1 | Basis-Kit mit Paseo-Daemon | Eine aus der sbx-env erstellte Sandbox lässt sich von Hand als Paseo-Host einbinden. | H4, K1, S5, S6, S7 |
+| M2 | CI für das Kit | Kit-Änderungen werden in GitHub Actions validiert; auf `main` wird das Kit signiert und veröffentlicht. | S11, S12 |
+| M3 | Dependency-Updates | Renovate hält Paseo-Version, Images und Werkzeuge des Kits per PR aktuell. | H5, S11 |
+| **Phase B – Plugin-Grundlagen** ||||
+| M4 | Technisches Grundgerüst | Ein „Hello World“-Plugin lässt sich aus dem Repo installieren und läuft im Mac-Daemon. | P4, P8 |
+| M5 | Dev-Tooling | Skripte installieren, laden, beobachten und räumen auf; eine Änderung ist ohne Daemon-Neustart sichtbar. | – |
+| M6 | Linting, Formatting, Testing | Ein Befehl prüft Typen, Lint, Format und Tests; jeder Verstoß macht ihn rot. | – |
+| M7 | CI für das Plugin | GitHub Actions validieren, testen und paketieren das Plugin; das Paket lässt sich installieren. | – |
+| M8 | Renovate für das Plugin | npm-Abhängigkeiten werden per PR aktuell gehalten; Paseo-Versionen von Kit und Plugin ziehen gemeinsam nach. | H5 |
+| **Phase C – SBX-Workspace anlegen** ||||
+| M9 | Durchstich im Dialog | Die Action „In Sandbox erstellen“ erscheint im Dialog und öffnet ein Modal mit den Dialogwerten. | P1, P4 |
+| M10 | Vorprüfung | Das Modal zeigt „bereit“ oder einen konkreten Abbruchgrund, ohne etwas zu verändern. | S2 |
+| M11 | Plan und Freigabe | Das Modal zeigt den Plan von `sbx env plan`; Abbrechen hinterlässt alles wie vorher. | P5, S4 |
+| M12 | Sandbox erstellen | Nach der Bestätigung existiert eine Sandbox mit dem Ziel-Branch, der Haupt-Checkout ist wiederhergestellt. | S2, S4 |
+| M13 | Host einbinden | Der Daemon der neuen Sandbox erscheint automatisch als Host in der App. | P6, H1 |
+| M14 | Workspace anlegen | Der SBX-Workspace erscheint unter dem richtigen Projekt und ist benutzbar. **Erster nutzbarer Stand.** | P2, H2 |
+| **Phase D – Lebenszyklus** ||||
+| M15 | Neustart | Nach einem Neustart von Mac oder Paseo ist der SBX-Workspace ohne Handgriff wieder nutzbar. | S6, H3 |
+| M16 | Archivieren erkennen | Das Plugin auf dem Mac bemerkt, dass ein SBX-Workspace archiviert wurde, und protokolliert es. | P3 |
+| M17 | Sandbox entfernen | Beim Archivieren werden Commits gesichert, Sandbox und Host entfernt. | P3, S7, H3 |
+| M18 | Verwaiste Hosts aufräumen | Hosts, deren Sandbox nicht mehr existiert, verschwinden automatisch. | H3 |
+| **Phase E – Pflicht-Features** ||||
+| M19 | In VS Code öffnen | Eine Aktion öffnet den SBX-Workspace in VS Code. | K2 |
+| M20 | Versionsabgleich | Passt die Paseo-Version des Kits nicht, bricht das Anlegen mit klarer Meldung ab. | H5 |
+| M21 | Workspace-Setup | Setup-Befehle laufen nach dem Anlegen in der Sandbox. | W4 |
+| M22 | Einstellungen übernehmen | Festgelegte Paseo-Einstellungen gelten auch im SBX-Workspace. | H7 |
+| M23 | Abnahme der Pflicht-Features | Alle Pflicht-Features aus dem Design sind geprüft; Lücken sind als neue Meilensteine erfasst. | X2, X5 |
+
+Nach **M3** gibt es ein gepflegtes, veröffentlichtes Kit, das sich von Hand nutzen
+lässt. Nach **M8** steht die Entwicklungsumgebung des Plugins mit CI und
+Dependency-Updates, aber noch ohne Funktion. Nach **M14** lässt sich ein SBX-Workspace anlegen und benutzen, aufräumen
+muss man noch von Hand. Nach **M18** ist der Lebenszyklus aus Ziel 4 vollständig.
+Nach **M23** sind die Ziele aus dem Design erfüllt.
+
+---
+
+## Phase A – Kit und Infrastruktur (ohne Plugin)
+
+Aufbau und Werkzeuge folgen dem Vorbild
+[Skycoder42/dart_test_tools](https://github.com/Skycoder42/dart_test_tools):
+Kits unter `sbx/<kit>/<kit>.yaml`, Hilfsskripte unter `sbx/tool/`, Workflows
+`sbx-kits-validate.yml` und `sbx-kits.yml`.
+
+### M1 – Basis-Kit mit Paseo-Daemon
+
+**Ziel:** Belegen, dass die Kernidee mit den aktuellen Versionen und einer Sandbox
+pro Workspace trägt, bevor Plugin-Code oder Infrastruktur entsteht.
+
+**Inkrement:**
+
+- Ein V3-Mixin-Kit unter `sbx/paseo/` (`paseo.yaml`, `paseo.dockerfile`,
+  `README.md`), abgeleitet vom Paseo-Kit des Spikes:
+  - installiert den Paseo-Daemon in der Version 0.17.4,
+  - startet ihn bei jedem Boot im Hintergrund (`long-running@1`),
+  - verzichtet auf `volume@1` (S7).
+- Alle Versionen sind so gepinnt, dass Renovate sie später lesen kann (M3):
+  - BuildKit-Frontend per Digest (`# syntax=docker/sandbox-kit:3@sha256:…`),
+  - Basis-Images per Digest (`ARG …=node:…@sha256:…`),
+  - Paseo-Version als Default eines Kit-Arguments.
+- Das Test-Repo (`tests/fixture-repo/`) mit einer `sbxenv.yaml`, die das Kit per
+  lokalem Pfad einbindet.
+- Eine kurze Anleitung in `sbx/paseo/README.md`, wie man die Sandbox von Hand
+  erstellt und als Host einbindet.
+
+**Abnahme:**
+
+1. `sbx env create --clone --force --name m1-test` im Test-Repo läuft durch.
+2. `sbx exec m1-test paseo --version` meldet 0.17.4.
+3. `ssh m1-test.sbx true` gelingt ohne Rückfrage.
+4. `paseo host add ssh://m1-test.sbx` → der Host erscheint in der App als online.
+5. In der App lässt sich auf diesem Host ein Workspace für den Klon anlegen, ein
+   Terminal öffnen und `git status` ausführen.
+6. `sbx stop m1-test`, danach `ssh m1-test.sbx true` → die Sandbox startet, der
+   Host ist nach kurzer Zeit wieder online (S6).
+7. `sbx rm --force m1-test` hinterlässt kein Kit-Volume (`sbx` zeigt keins mehr an).
+
+**Nicht enthalten:** CI, Veröffentlichung, Renovate, Plugin, automatische
+Host-Registrierung, Umstellen von `origin`, Agent-Credentials.
+
+### M2 – CI für das Kit
+
+**Ziel:** Jede Änderung am Kit wird automatisch geprüft, und Nutzerinnen beziehen
+ein signiertes, nachvollziehbar gebautes Kit aus einer Registry statt aus einem
+lokalen Pfad.
+
+**Inkrement:**
+
+- Hilfsskripte unter `sbx/tool/`, wie im Vorbild:
+  - `list-kits.sh`: alle Kits mit Version als JSON-Matrix,
+  - `kit-version.sh`: Version eines Kits, auch wenn sie auf ein Kit-Argument
+    verweist,
+  - `install-kit-tck.sh`: `kit-tck` mit gepinntem Tag und geprüfter Checksumme,
+  - `install-sbx.sh`: `sbx` in gepinnter Version aus Docker's apt-Repository.
+
+  Die Versionen stehen in diesen Skripten und nicht in den Workflows, damit
+  Renovate sie mit dem `GITHUB_TOKEN` ändern darf (M3).
+- `.github/workflows/sbx-kits-validate.yml` (wiederverwendbar, `workflow_call`):
+  - erkennt, ob sich seit der Abzweigung vom Default-Branch etwas an den Kits
+    oder den Kit-Workflows geändert hat,
+  - baut dann jedes Kit für `linux/amd64` und `linux/arm64` als OCI-Layout mit
+    Provenance und SBOM,
+  - prüft es mit `kit-tck validate`.
+- `.github/workflows/sbx-kits.yml`:
+  - auf Branches: ruft die Validierung auf,
+  - auf `main`: baut und pusht jedes Kit nur per Digest, validiert es, signiert es
+    mit `sbx kit sign`, erzeugt eine Build-Provenance-Attestierung, verifiziert
+    Signatur und Attestierung und setzt erst danach die Tags `<version>`,
+    `<version>-<sha>` und `latest`. Abschließend wird geprüft, dass jeder Tag auf
+    genau den geprüften Digest zeigt.
+- Registry ist Docker Hub (`docker.io/skycoder42/sbx-kit-paseo`), Zugangsdaten im
+  GitHub-Environment `docker-hub`. Docker Hub liegt in der Default-Liste von
+  `kit.allowedSources` (S12).
+- Alle Actions sind per Commit-SHA gepinnt, Workflow-Berechtigungen sind minimal
+  (`permissions: {}` als Default).
+- Das Test-Repo bekommt eine Variante der `sbxenv.yaml`, die das veröffentlichte
+  Kit einbindet.
+
+**Abnahme:**
+
+1. PR mit einer Änderung am Kit → die Validierung läuft für beide Plattformen und
+   ist grün.
+2. PR ohne Kit-Änderung → die Validierung erkennt keine Kits, der Validierungs-Job
+   wird übersprungen.
+3. PR mit absichtlich ungültigem Kit (z. B. Pflichtfeld entfernt) → die
+   Validierung ist rot.
+4. Merge nach `main` → die Veröffentlichung ist grün. `sbx kit inspect
+   docker.io/skycoder42/sbx-kit-paseo:<version>` zeigt das Kit, und alle drei Tags
+   zeigen auf denselben Digest.
+5. Lokal gelingen `sbx kit verify … --certificate-identity …
+   --certificate-oidc-issuer …` und `gh attestation verify oci://… --bundle-from-oci
+   …` für den veröffentlichten Digest.
+6. Mit der Registry-Variante der `sbxenv.yaml` bestehen die Schritte 1–4 aus der
+   Abnahme von M1 erneut (auf dem Mac also mit dem `arm64`-Build).
+
+**Nicht enthalten:** Renovate, CI für das Plugin (kommt mit M7), Release-Prozess
+für das Plugin.
+
+### M3 – Dependency-Updates
+
+**Ziel:** Kit und Werkzeuge bleiben ohne Handarbeit aktuell. Insbesondere folgt die
+Paseo-Version im Kit den Paseo-Releases, damit App und Sandbox-Daemon nicht
+auseinanderlaufen (H5).
+
+**Inkrement:**
+
+- `renovate.json` mit Custom-Managern (`regex`) für:
+  - die Paseo-Version im Kit (npm-Datasource, Paket `@getpaseo/cli`),
+  - digest-gepinnte BuildKit-Frontends und Basis-Images in `sbx/*/*.yaml` und
+    `sbx/*/*.dockerfile`,
+  - `kit-tck` in `install-kit-tck.sh` (Tag und Checksumme zusammen,
+    `github-release-attachments`),
+  - `sbx` in `install-sbx.sh` (deb-Datasource auf Docker's apt-Repository).
+- Regeln, angelehnt an das Vorbild:
+  - alle Updates unter `sbx/**` in einer eigenen PR-Gruppe, sodass genau diese PRs
+    die Kit-Validierung auslösen,
+  - `minimumReleaseAge` (z. B. 3 Tage) für Paseo, `kit-tck` und die Frontends,
+  - neue Versionen der Frontends (`docker/sandbox-kit`, `docker/dockerfile`) nur
+    nach Freigabe im Dependency Dashboard, weil sie eine Migration brauchen
+    können.
+- Dependency Dashboard ist aktiv.
+- Renovate läuft als eigener GitHub-Actions-Workflow mit dem `GITHUB_TOKEN`
+  (`.github/workflows/renovate.yml`), aufgebaut wie `renovate.yml` im Vorbild,
+  aber eigenständig: keine Workflows und keine Presets aus dart_test_tools.
+  - Renovate ist als npm-Paket mit Lockfile im Repo gepinnt (z. B. unter
+    `tool/renovate/`) und wird selbst von Renovate aktualisiert, mit
+    `minimumReleaseAge`.
+  - Der Workflow läuft zeitgesteuert, per `workflow_dispatch` und bei
+    Änderungen am Dependency Dashboard. Er nutzt den Repository-Cache von
+    Renovate.
+  - Die gesamte Konfiguration steht in `renovate.json`. Es wird kein Preset
+    erweitert.
+- Weil der `GITHUB_TOKEN` keine Workflow-Dateien ändern darf, hält Dependabot die
+  GitHub Actions aktuell (`.github/dependabot.yml`, wöchentlich), wie im Vorbild.
+- Die CI prüft `renovate.json` mit `renovate-config-validator`.
+
+**Abnahme:**
+
+1. `renovate-config-validator` ist lokal und in der CI grün.
+2. Nach dem ersten Lauf listet das Dependency Dashboard: Paseo, BuildKit-Frontend,
+   Basis-Image(s), `kit-tck` und `sbx`.
+3. Ein bewusst veralteter Pin (z. B. `kit-tck` eine Version zurück) → Renovate
+   öffnet einen PR in der Gruppe der Kits, die Kit-Validierung läuft darauf und
+   ist grün.
+4. Eine veraltete Action → Dependabot öffnet einen PR.
+5. Der Merge eines Renovate-PRs mit einer neuen Paseo-Version → die
+   Veröffentlichung aus M2 erzeugt eine neue Kit-Version, und
+   `sbx exec <name> paseo --version` meldet in einer neuen Sandbox die neue
+   Version.
+
+**Nicht enthalten:** automatisches Mergen von Renovate-PRs (`renovate-finish` im
+Vorbild), npm-Abhängigkeiten des Plugins und gemeinsames Anheben mit der
+Paseo-Version des Plugins (beides M8).
+
+---
+
+## Phase B – Plugin-Grundlagen
+
+Diese Phase baut die Entwicklungsumgebung des Plugins auf, bevor es fachliche
+Logik bekommt. Ausgangspunkt ist das Gerüst von `paseo plugin init`: npm als
+Paketverwaltung, TypeScript-Quellen ohne eigenen Build-Schritt (Paseo lädt sie
+direkt), `@getpaseo/plugin` exakt auf die Paseo-Version gepinnt.
+
+### M4 – Technisches Grundgerüst
+
+**Ziel:** Ein Plugin, das sich aus dem Repo installieren lässt und im Mac-Daemon
+läuft, mit Client- und Server-Teil, aber noch ohne fachliche Funktion.
+
+**Inkrement:**
+
+- Plugin unter `plugin/`, erzeugt mit `paseo plugin init plugin --id paseo-sbx`
+  und auf das Nötige reduziert:
+  - Manifest `paseo-plugin.json` mit ID, Anzeigename und `requirements.paseo`,
+  - `package.json` mit `package-lock.json`, festgelegter Node-Version (passend zur
+    Node-Version, mit der Paseo Plugins ausführt, P4) und `files`-Liste,
+  - `@getpaseo/plugin` exakt auf die Paseo-Version des Kits gepinnt,
+  - `tsconfig.json` im strikten Modus, `npm run typecheck`.
+- Ein „Hello World“: ein Beitrag im Client (z. B. `addCommandCenterItem`) ruft
+  einen RPC im Server-Teil auf und zeigt dessen Antwort an, etwa
+  „Hallo von paseo-sbx“ mit der Node-Version des Plugin-Prozesses. Damit ist der
+  Weg Client → Server → Client einmal durchlaufen.
+- Kurze Anleitung in `plugin/README.md`: Voraussetzungen (`pluginsEnabled`, P8),
+  Installation per `paseo plugin install ./plugin`.
+
+**Abnahme:**
+
+1. In einem frischen Klon laufen `npm ci` und `npm run typecheck` in `plugin/`
+   ohne Fehler.
+2. `paseo plugin install ./plugin` → `paseo plugin ls` zeigt `paseo-sbx` als
+   aktiv.
+3. In der App erscheint der „Hello World“-Beitrag; ein Klick zeigt die Antwort
+   des Server-Teils.
+4. `paseo plugin logs paseo-sbx` zeigt den Start des Server-Teils ohne Fehler.
+5. `paseo plugin remove paseo-sbx` entfernt das Plugin, der Beitrag verschwindet
+   aus der App.
+
+**Nicht enthalten:** Dev-Skripte, Linting, Tests, CI, Renovate, jede
+sbx-Funktion.
+
+### M5 – Dev-Tooling und Hilfsskripte
+
+**Ziel:** Der Entwicklungszyklus „ändern, laden, ausprobieren, aufräumen“ geht
+mit je einem Befehl und ohne Neustart von Daemon oder App.
+
+**Inkrement:** npm-Skripte bzw. Skripte unter `tool/` für:
+
+- `doctor`: prüft die Voraussetzungen und nennt, was fehlt: Paseo-Version von App
+  und Daemon, `pluginsEnabled`, `sbx`-Version, `sbx setup ssh`, Node-Version.
+- `dev:install` / `dev:uninstall`: installiert das Plugin aus dem Arbeitsstand in
+  den lokalen Daemon bzw. entfernt es; beides wiederholbar.
+- `dev:reload` und `dev:watch`: laden das Plugin nach einer Änderung neu
+  (`paseo plugin reload`), `dev:watch` automatisch bei jeder Dateiänderung.
+- `dev:logs`: zeigt die Ausgabe des Plugins (`paseo plugin logs`).
+- `fixture:up` / `fixture:down`: legt das Test-Repo aus `tests/fixture-repo/` an
+  bzw. entfernt es.
+- `cleanup`: entfernt alle Test-Sandboxes und Test-Hosts anhand eines festen
+  Namenspräfixes (vgl. [Gemeinsame Testumgebung](#gemeinsame-testumgebung)).
+
+Die Skripte sind im `README.md` des Repos beschrieben.
+
+**Abnahme:**
+
+1. `doctor` meldet auf dem Entwicklungsrechner alles in Ordnung. Mit
+   `pluginsEnabled: false` nennt es genau diesen Punkt und endet mit Fehlercode.
+2. `dev:install`, dann den Text des „Hello World“ ändern → nach `dev:reload` bzw.
+   mit laufendem `dev:watch` ist die Änderung in der App sichtbar, ohne den Daemon
+   neu zu starten. Ob die App dafür neu laden muss, ist festgehalten.
+3. `dev:logs` zeigt eine Log-Ausgabe, die im Server-Teil ergänzt wurde.
+4. `fixture:up` zweimal hintereinander → beim zweiten Mal kein Fehler, dasselbe
+   Ergebnis.
+5. Eine Sandbox mit Test-Präfix und eine ohne → `cleanup` entfernt nur die erste;
+   ebenso bei Hosts.
+
+**Nicht enthalten:** Linting, Tests, CI.
+
+### M6 – Linting, Formatting, Testing
+
+**Ziel:** Codequalität wird mit einem einzigen Befehl lokal geprüft, bevor CI
+dazukommt.
+
+**Inkrement:**
+
+- Linting mit ESLint (`typescript-eslint`, Regeln für React Hooks), Formatierung
+  mit Prettier. TypeScript bleibt im strikten Modus.
+- Unit-Tests mit Vitest für Server-Teil und gemeinsamen Code, mit
+  Abdeckungsbericht. Der RPC des „Hello World“ bekommt einen ersten Test.
+- Shell-Skripte unter `sbx/tool/` und `tool/` werden mit `shellcheck` geprüft und
+  mit `shfmt` formatiert.
+- npm-Skripte `lint`, `format`, `format:check`, `test` und `check`. `check`
+  bündelt Typprüfung, Lint, Formatprüfung, Tests und `shellcheck`.
+
+**Abnahme:**
+
+1. `npm run check` ist auf dem aktuellen Stand grün.
+2. Je ein absichtlich eingebauter Fehler macht `check` rot, mit verständlicher
+   Meldung: Typfehler, Lint-Verstoß, falsche Formatierung, fehlschlagender Test,
+   `shellcheck`-Befund in einem Skript.
+3. `npm run format` behebt die falsche Formatierung aus 2, danach ist `check`
+   wieder grün.
+4. Der Abdeckungsbericht wird erzeugt und weist den Test des „Hello World“ aus.
+
+**Nicht enthalten:** CI, Git-Hooks (z. B. pre-commit), Tests für den Client-Teil.
+Ob und wie der Client-Teil getestet wird, wird entschieden, sobald er Logik
+bekommt.
+
+### M7 – CI für das Plugin
+
+**Ziel:** Jede Änderung am Plugin wird in GitHub Actions geprüft und als
+installierbares Paket gebaut. Es gibt keinen Release-Ablauf.
+
+**Inkrement:**
+
+- Ein Workflow (z. B. `.github/workflows/plugin.yml`) auf Branches und PRs, nur bei
+  Änderungen am Plugin oder an seinen Werkzeugen:
+  - **Validieren und Testen:** `npm ci` und `npm run check` aus M6.
+  - **Paketieren:** `npm pack` erzeugt `paseo-sbx-<version>.tgz`, das als
+    Workflow-Artefakt hochgeladen wird.
+  - **Installationstest:** In der CI wird ein headless Paseo-Daemon in der
+    gepinnten Version gestartet (H4), das entpackte Paket mit
+    `paseo plugin install` installiert und geprüft, dass `paseo plugin ls` es als
+    aktiv zeigt und `paseo plugin logs` keine Fehler meldet.
+- `actionlint` prüft alle Workflows, auch die des Kits aus M2.
+- Wie in M2: Actions per Commit-SHA gepinnt, minimale Berechtigungen, Versionen
+  von Werkzeugen außerhalb der Workflow-Dateien, damit Renovate sie ändern darf.
+
+**Abnahme:**
+
+1. PR mit einer Änderung am Plugin → der Workflow ist grün, das Artefakt lässt sich
+   herunterladen.
+2. Das heruntergeladene Artefakt lässt sich lokal entpacken und mit
+   `paseo plugin install` installieren; der „Hello World“ funktioniert.
+3. PR mit fehlschlagendem Test → der Workflow ist rot, es wird kein Artefakt
+   erzeugt.
+4. Ein Paket, dem eine benötigte Datei fehlt (z. B. aus `files` entfernt) → der
+   Installationstest ist rot.
+5. Ein Workflow mit Syntaxfehler → `actionlint` ist rot.
+6. PR, der nur das Kit ändert → der Plugin-Workflow läuft nicht.
+
+**Nicht enthalten:** Release, Versionierung, Veröffentlichung des Pakets,
+Branch-Schutzregeln.
+
+### M8 – Renovate für das Plugin
+
+**Ziel:** Die Abhängigkeiten des Plugins bleiben aktuell, und die Paseo-Version
+bewegt sich in Kit und Plugin immer gemeinsam (H5).
+
+**Inkrement:** Erweiterung der `renovate.json` aus M3:
+
+- Manager `npm` für `plugin/` (und Werkzeuge mit `package.json`).
+- Eine gemeinsame PR-Gruppe „Paseo“ für:
+  - die Paseo-Version im Kit (aus M3),
+  - `@getpaseo/plugin` im Plugin,
+  - `requirements.paseo` im Manifest (Custom-Manager `regex`).
+- Abhängigkeiten, die die Laufzeitumgebung von Paseo nachbilden (z. B. `react`,
+  `react-native`), werden nicht eigenständig angehoben. Sie folgen der
+  Paseo-Version und werden mit ihr von Hand angepasst.
+- Übrige Abhängigkeiten in einer Sammel-PR, `minimumReleaseAge` wie in M3,
+  Node-Majors nur nach Freigabe im Dependency Dashboard.
+- Die in M7 außerhalb der Workflows gepinnten Werkzeuge (z. B. `actionlint`)
+  bekommen eigene Custom-Manager.
+
+**Abnahme:**
+
+1. `renovate-config-validator` ist grün.
+2. Das Dependency Dashboard listet die npm-Abhängigkeiten des Plugins, aber keine
+   eigenständigen Updates für `react` und `react-native`.
+3. Eine bewusst veraltete Dev-Abhängigkeit (z. B. ESLint eine Minor-Version
+   zurück) → Renovate öffnet eine PR, die CI aus M7 läuft darauf und ist grün.
+4. Kit und Plugin bewusst eine Paseo-Version zurücksetzen → Renovate öffnet
+   **eine** PR, die Paseo-Version im Kit, `@getpaseo/plugin` und
+   `requirements.paseo` gemeinsam anhebt. Darauf laufen die Kit-Validierung (M2)
+   und die Plugin-CI (M7).
+
+**Nicht enthalten:** automatisches Mergen, automatische Anpassung von `react`
+und `react-native`.
+
+---
+
+## Phase C – SBX-Workspace anlegen
+
+Jeder Meilenstein dieser Phase verlängert den Ablauf aus dem Design
+([Schritte 1–9](DESIGN.md#ablauf-beim-anlegen-eines-sbx-workspaces)) um ein Stück.
+Das Modal zeigt immer an, bis wohin der Ablauf gekommen ist.
+
+### M9 – Durchstich im Dialog
+
+**Ziel:** Das Plugin ist an der richtigen Stelle in der App sichtbar und kann auf
+dem Mac Befehle ausführen.
+
+**Inkrement:**
+
+- Action „In Sandbox erstellen“ im Dialog „Neuer Workspace“ (`addNewWorkspaceItem`).
+- Ein Modal, das Host, Projekt, `rootPath`, `baseRef` und Branch aus dem Dialog
+  anzeigt.
+- Ein RPC im Server-Teil, der `sbx version` und `git --version` auf dem Mac
+  ausführt; das Modal zeigt das Ergebnis.
+- Der „Hello World“-Beitrag aus M4 entfällt.
+
+**Abnahme:**
+
+1. Im Dialog „Neuer Workspace“ erscheint die Action. Der normale Button
+   „Erstellen“ funktioniert unverändert.
+2. Ein Klick öffnet das Modal mit den Werten aus dem Dialog. Nach einem Wechsel von
+   Projekt oder Branch im Dialog zeigt das Modal die neuen Werte.
+3. Das Modal zeigt die Versionen von `sbx` und `git`. Fehlt `sbx` im `PATH`, zeigt
+   es eine verständliche Meldung statt eines Absturzes.
+4. Der neue RPC hat Unit-Tests; `npm run check` und die CI sind grün.
+
+**Nicht enthalten:** jede Prüfung oder Änderung am Repository.
+
+### M10 – Vorprüfung
+
+**Ziel:** Alle Abbruchgründe erkennen, bevor irgendetwas verändert wird.
+
+**Inkrement:** Das Modal führt eine reine Leseprüfung aus und zeigt „bereit“ oder
+den ersten Abbruchgrund im Klartext:
+
+- Der Haupt-Checkout des Projekts wird gefunden (kein Worktree).
+- Der Haupt-Checkout ist sauber (`git status --porcelain` leer, S2).
+- Der Ziel-Branch ist nicht in einem anderen Worktree ausgecheckt.
+- Im Ziel-Stand (bestehender Branch bzw. `baseRef` bei neuem Branch) liegt eine
+  `sbxenv.yaml` im Root.
+
+**Abnahme:**
+
+1. Unit-Tests gegen temporäre Git-Repos decken jeden Abbruchgrund und den Fall
+   „bereit“ ab.
+2. Von Hand im Test-Repo, jeweils mit erwarteter Meldung im Modal:
+   - sauberer Checkout, bestehender Branch → „bereit“,
+   - sauberer Checkout, neuer Branch → „bereit“,
+   - eine geänderte Datei → Abbruch „uncommittete Änderungen“,
+   - Branch in einem Worktree ausgecheckt → Abbruch mit Pfad des Worktrees,
+   - Branch ohne `sbxenv.yaml` → Abbruch „keine sbxenv.yaml“.
+3. Nach jedem Fall sind `git status`, aktueller Branch und `git worktree list`
+   unverändert.
+
+**Nicht enthalten:** Auschecken, `sbx`-Aufrufe.
+
+### M11 – Plan und Freigabe
+
+**Ziel:** Die Nutzerin sieht vor jeder Änderung an der Sandbox, was die sbx-env
+auf dem Mac ausführen würde.
+
+**Inkrement:**
+
+- Nach bestandener Vorprüfung checkt das Plugin den Ziel-Branch im Haupt-Checkout
+  aus bzw. legt ihn an.
+- Es ruft `sbx env plan --clone --name <name>` auf und zeigt die Ausgabe im Modal.
+- Buttons „Bestätigen“ (in diesem Meilenstein noch ohne Wirkung) und „Abbrechen“.
+- Bei „Abbrechen“, bei einem Fehler von `sbx env plan` und beim Schließen des
+  Modals stellt das Plugin den vorherigen Branch wieder her. Ein neu angelegter
+  Branch wird wieder gelöscht.
+- Festlegung des Namensschemas für Sandboxes (eindeutig pro Workspace).
+
+**Abnahme:**
+
+1. Im Test-Repo zeigt das Modal den Plan, inklusive Host-Befehlen und Kits aus der
+   `sbxenv.yaml`.
+2. Eine Test-`sbxenv.yaml` mit `lifecycle`-Hook → der Hook steht sichtbar im Plan.
+3. Nach „Abbrechen“: derselbe Branch wie vorher, `git status` sauber, ein neu
+   angelegter Branch existiert nicht mehr, `sbx ls` unverändert.
+4. Mit einer ungültigen `sbxenv.yaml` zeigt das Modal die Fehlermeldung von `sbx`,
+   und der Branch ist wiederhergestellt.
+
+**Nicht enthalten:** `sbx env create`.
+
+### M12 – Sandbox erstellen
+
+**Ziel:** Nach der Bestätigung entsteht die Sandbox, und der Haupt-Checkout ist
+danach wieder frei.
+
+**Inkrement:**
+
+- „Bestätigen“ ruft `sbx env create --clone --force --name <name>` auf.
+- Der Fortschritt läuft als Subscription und erscheint im Modal.
+- Danach stellt das Plugin den vorherigen Branch wieder her, auch wenn `create`
+  fehlschlägt.
+- Schlägt `create` fehl, entfernt das Plugin eine halb erstellte Sandbox wieder.
+
+**Abnahme:**
+
+1. Nach der Bestätigung zeigt `sbx ls` die Sandbox mit dem erwarteten Namen.
+2. `sbx exec <name> git -C <pfad> branch --show-current` zeigt den Ziel-Branch;
+   `<pfad>` ist derselbe Pfad wie auf dem Mac.
+3. Auf dem Mac ist der vorherige Branch ausgecheckt, `git status` ist sauber.
+4. Der Fortschritt ist im Modal sichtbar, solange `create` läuft (z. B. der
+   Image-Download beim ersten Mal).
+5. Ein erzwungener Fehler (z. B. ein Kit, das sich nicht bauen lässt) → Meldung im
+   Modal, Branch wiederhergestellt, keine Sandbox in `sbx ls`.
+6. Zwei Sandboxes aus demselben Repo nacheinander → zwei Einträge in `sbx ls`,
+   keine Namenskollision.
+
+**Nicht enthalten:** Host, Workspace.
+
+### M13 – Host einbinden
+
+**Ziel:** Der Daemon in der Sandbox wird automatisch zum Paseo-Host.
+
+**Inkrement:**
+
+- Das Plugin wartet mit Timeout, bis der Daemon in der Sandbox antwortet.
+- Es trägt den Host `ssh://<name>.sbx` mit der Metadaten-Markierung der Sandbox
+  ein, zuerst über `hosts.add` aus dem SDK, mit der CLI als Rückfallweg (P6).
+- Meldet sich der Daemon nicht rechtzeitig, zeigt das Modal einen Fehler und
+  entfernt die Sandbox wieder.
+
+**Abnahme:**
+
+1. Nach dem Anlegen erscheint der Host in der App und wird online.
+2. `paseo host ls --json` zeigt den Host mit der Metadaten-Markierung.
+3. Im Ergebnis ist festgehalten, ob `hosts.add` aus dem Plugin funktioniert oder
+   die CLI nötig war (P6 in der Machbarkeitsprüfung nachtragen).
+4. Ein Kit ohne Daemon-Start (Testvariante) → Timeout-Meldung im Modal, keine
+   Sandbox in `sbx ls`, kein Host in `paseo host ls`.
+
+**Nicht enthalten:** Workspace auf dem Host.
+
+### M14 – Workspace anlegen
+
+**Ziel:** Der Ablauf aus dem Design ist vollständig. Ein SBX-Workspace lässt sich
+anlegen und benutzen.
+
+**Inkrement:**
+
+- Das Plugin stellt `origin` im Klon auf die Remote-URL des Haupt-Checkouts um
+  (H2, S2). Die Klon-Quelle bleibt unter einem anderen Namen erhalten.
+- Es legt über `hosts.client(<id>).workspaces.create` einen Workspace für den Klon
+  auf dem Sandbox-Host an und speichert die Zuordnung zur Sandbox in den
+  Workspace-Metadaten (P7).
+- Das Modal meldet den Abschluss.
+- Nebenbei prüfen: Gibt es einen Weg, direkt in den neuen Workspace zu springen
+  (P2)? Das Ergebnis wird festgehalten, umgesetzt wird es nur, wenn es einfach ist.
+
+**Abnahme:**
+
+1. Der Workspace erscheint in der Sidebar **unter demselben Projekt** wie die
+   lokalen Workspaces, mit Host-Badge.
+2. `sbx exec <name> git -C <pfad> remote -v` zeigt als `origin` die URL des
+   Haupt-Checkouts.
+3. Im Workspace funktionieren (Stichprobe):
+   - ein Terminal öffnen und Befehle ausführen (T1),
+   - eine Datei ändern und den Diff sehen (G1),
+   - den Datei-Explorer öffnen (E3),
+   - mit einem Agenten chatten. Dafür bindet die `sbxenv.yaml` des Test-Repos
+     den Claude-Agenten ein (A1, A2).
+4. Ein lokaler Workspace auf dem Mac ist dabei nicht entstanden.
+5. Ein Commit in der Sandbox lässt sich auf dem Mac mit
+   `git fetch sandbox-<name>` holen.
+
+**Nicht enthalten:** Aufräumen beim Archivieren, VS Code, Setup-Befehle.
+
+---
+
+## Phase D – Lebenszyklus
+
+### M15 – Neustart
+
+**Ziel:** Die Zeile „Paseo wird gestartet“ aus dem
+[Lebenszyklus](DESIGN.md#4-lebenszyklus-der-sandbox) gilt.
+
+**Inkrement:** Laut Machbarkeitsprüfung übernimmt Paseos Wiederverbinden über SSH
+das Starten der Sandbox (S6). Das Inkrement ist deshalb zuerst ein
+wiederholbares Testprotokoll unter `tests/`. Nur wenn es fehlschlägt, kommt ein
+Abgleich beim Start des Plugins dazu (Sandbox und Daemon starten, Host
+aktivieren).
+
+**Abnahme:**
+
+1. Paseo beenden: Die Sandbox läuft weiter (`sbx ls`).
+2. Paseo starten: Der SBX-Workspace ist ohne Handgriff nutzbar.
+3. `sbx stop <name>` bei laufendem Paseo: Der Host ist nach kurzer Zeit wieder
+   online, der Workspace nutzbar, uncommittete Änderungen sind noch da.
+4. Neustart des Macs, danach Paseo starten: wie 2.
+5. Gemessene Zeit bis „wieder nutzbar“ ist im Protokoll notiert.
+
+**Nicht enthalten:** Versionsprüfung des Daemons nach dem Neustart.
+
+### M16 – Archivieren erkennen
+
+**Ziel:** Das Plugin auf dem Mac erfährt zuverlässig, dass ein SBX-Workspace
+archiviert wurde. Es zerstört noch nichts.
+
+**Inkrement:**
+
+- Festlegung des Mechanismus über Daemon-Grenzen hinweg (Kandidat: Lösungsidee
+  aus P3, Abgleich per SSH). Die Entscheidung wird in der Machbarkeitsprüfung
+  nachgetragen.
+- Ein Abgleich im Mac-Plugin beim Start und danach regelmäßig. Er unterscheidet
+  „archiviert“ eindeutig von „nicht erreichbar“ und „Daemon-Zustand verloren“.
+- Das Ergebnis wird protokolliert und ist im Log sichtbar, ohne weitere Aktion.
+
+**Abnahme:**
+
+1. SBX-Workspace in der App archivieren → innerhalb des Abgleich-Intervalls
+   protokolliert das Plugin „archiviert“ für genau diese Sandbox.
+2. Docker Desktop bzw. den sbx-Daemon stoppen → kein „archiviert“, sondern
+   „nicht erreichbar“.
+3. Mac-Daemon zum Zeitpunkt des Archivierens gestoppt, danach gestartet → das
+   Archivieren wird beim Start erkannt (kein verlorenes Ereignis).
+4. Ein zweiter, nicht archivierter SBX-Workspace wird nicht gemeldet.
+5. Unit-Tests für die Entscheidungslogik (archiviert / aktiv / unklar).
+
+**Nicht enthalten:** Entfernen der Sandbox.
+
+### M17 – Sandbox entfernen
+
+**Ziel:** Die Zeile „Workspace wird archiviert“ aus dem Lebenszyklus gilt, ohne
+dass Commits verloren gehen.
+
+**Inkrement:** Erkennt M16 ein Archivieren, dann:
+
+1. `git fetch sandbox-<name>` auf dem Mac, damit die Commits unter
+   `refs/sandboxes/<name>/*` erhalten bleiben (S2),
+2. Sandbox entfernen (`sbx env rm`, Rückfallweg `sbx rm --force`, S7),
+3. Host austragen.
+
+Schlägt Schritt 1 fehl, bleibt die Sandbox stehen, und das Plugin meldet das.
+
+**Abnahme:**
+
+1. Commit in der Sandbox anlegen, nicht pushen, Workspace archivieren → nach dem
+   Abgleich ist der Commit unter `refs/sandboxes/<name>/*` auf dem Mac vorhanden.
+2. `sbx ls` zeigt die Sandbox nicht mehr, `paseo host ls` den Host nicht mehr.
+3. Der Workspace-Eintrag verschwindet aus der App, kein Eintrag mit Dauer-Spinner
+   bleibt zurück (H3). Falls doch: Befund in der Machbarkeitsprüfung nachtragen.
+4. Andere SBX-Workspaces sind nicht betroffen.
+5. Sandbox, deren Fetch fehlschlägt (Testvariante) → Sandbox bleibt, Meldung ist
+   sichtbar.
+
+**Nicht enthalten:** Aufräumen von Hosts ohne Archivieren.
+
+### M18 – Verwaiste Hosts aufräumen
+
+**Ziel:** Hosts, die zu keiner Sandbox mehr gehören, bleiben nicht als tote
+Einträge in der App.
+
+**Inkrement:** Erweiterung des Abgleichs aus M16 (Lösungsidee in H3): Ein offline
+Host mit Sandbox-Markierung, dessen Sandbox laut erfolgreichem `sbx ls` nicht mehr
+existiert, wird ausgetragen. Sandboxes, die das Plugin gerade erstellt, sind
+ausgenommen.
+
+**Abnahme:**
+
+1. `sbx rm --force <name>` von Hand → der Host verschwindet nach dem nächsten
+   Abgleich aus der App.
+2. sbx-Daemon gestoppt (`sbx ls` schlägt fehl) → kein Host wird ausgetragen.
+3. Während M12–M14 laufen, wird der neue Host nicht ausgetragen.
+4. Hosts ohne Sandbox-Markierung werden nie angefasst.
+5. Unit-Tests für die Entscheidungslogik.
+
+**Nicht enthalten:** Sonderfall „offline, aber Sandbox vorhanden“. Er wird nur
+protokolliert.
+
+---
+
+## Phase E – Pflicht-Features
+
+### M19 – In VS Code öffnen
+
+**Ziel:** E1 („In Editor öffnen“, Pflicht) für SBX-Workspaces.
+
+**Inkrement:** Eine Aktion des Plugins (z. B. `addHeaderButton` oder
+`addCommandCenterItem`), die nur bei SBX-Workspaces erscheint und
+`code --remote ssh-remote+<name>.sbx <pfad>` ausführt. Bekannte Fallstricke aus K2
+sind in der Anleitung dokumentiert.
+
+**Abnahme:**
+
+1. Bei einem SBX-Workspace öffnet die Aktion VS Code im richtigen Ordner der
+   Sandbox; das integrierte Terminal läuft in der Sandbox.
+2. Bei lokalen Workspaces erscheint die Aktion nicht.
+3. Ergebnis zu Extensions (welche laufen, welche blockiert sind) ist festgehalten.
+4. Festgehalten ist, welche weiteren Editoren sich auf demselben Weg anbinden
+   lassen (E2, optional).
+
+### M20 – Versionsabgleich
+
+**Ziel:** App und Sandbox-Daemon laufen nicht unbemerkt auseinander (H5). Renovate
+(M3, M8) hält Kit und Plugin gemeinsam aktuell; dieser Meilenstein fängt die Fälle ab, in denen App
+oder sbx-env eines Repos nicht mitziehen.
+
+**Inkrement:**
+
+- Festlegung, was „passt“ heißt (z. B. gleiche Minor-Version).
+- Das Plugin liest die Paseo-Version des Kits aus der sbx-env
+  (`sbx kit inspect`) und vergleicht sie mit der des Mac-Daemons, direkt nach der
+  Vorprüfung (M10).
+- Passt sie nicht, bricht es mit einer Meldung ab, die beide Versionen nennt.
+
+**Abnahme:**
+
+1. Kit mit passender Version → Ablauf geht weiter wie bisher.
+2. Kit mit unpassender Version → Abbruch vor dem Plan, Meldung mit beiden
+   Versionen, nichts verändert.
+3. Unit-Tests für die Vergleichsregel.
+
+**Nicht enthalten:** Reparatur-Agent aus der Lösungsidee zu H5, Prüfung
+bestehender Sandboxes.
+
+### M21 – Workspace-Setup
+
+**Ziel:** W4 (Pflicht): Setup-Befehle laufen auch in SBX-Workspaces.
+
+**Inkrement:** Nach dem Anlegen des Workspaces stößt das Plugin das Setup auf dem
+Sandbox-Host an (`paseo workspace setup` oder das SDK-Gegenstück). Ob und wie
+ignorierte Dateien (`worktree-include`, z. B. `.env`) übertragen werden, wird zu
+Beginn entschieden und hier ergänzt.
+
+**Abnahme:**
+
+1. Test-Repo mit Setup-Befehl, der eine Markierungsdatei schreibt → die Datei
+   existiert nach dem Anlegen in der Sandbox.
+2. Setup-Ausgabe bzw. Fehler sind in der App sichtbar wie bei lokalen Workspaces.
+3. Ein fehlschlagender Setup-Befehl bricht das Anlegen nicht ab, wird aber
+   gemeldet.
+
+### M22 – Einstellungen übernehmen
+
+**Ziel:** X1 (Pflicht): Die gewohnten Einstellungen gelten auch im SBX-Workspace
+(H7).
+
+**Inkrement:**
+
+- Festgelegte Liste, welche Host-Einstellungen vom Mac übernommen werden
+  (Kandidaten: Provider, Agent- und Terminal-Profile, `appendSystemPrompt`).
+- Das Plugin überträgt sie beim Anlegen in den Sandbox-Daemon.
+
+**Abnahme:**
+
+1. Ein Agent-Profil und ein Terminal-Profil auf dem Mac anlegen → beide stehen
+   in einem neu angelegten SBX-Workspace zur Auswahl.
+2. Eine Einstellung, die nicht auf der Liste steht, wird nicht übertragen.
+3. Bestehende SBX-Workspaces bleiben unverändert (dokumentiertes Verhalten).
+
+### M23 – Abnahme der Pflicht-Features
+
+**Ziel:** Nachweis, dass Ziel 2 und Ziel 3 aus dem Design erfüllt sind.
+
+**Inkrement:** Eine Checkliste unter `tests/`, die jedes Feature mit Einstufung
+„Pflicht“ aus der [Feature-Aufstellung](DESIGN.md#feature-aufstellung) in einem
+SBX-Workspace durchspielt, einschließlich Sprachmodus (X2) und Nutzungsanzeige
+(X5). Pro Feature: Prüfschritt, Ergebnis, Datum, Versionen.
+
+**Abnahme:**
+
+1. Die Checkliste ist für alle Pflicht-Features einmal vollständig durchlaufen.
+2. Jedes nicht bestandene Feature ist entweder als neuer Meilenstein erfasst
+   oder in DESIGN.md mit Begründung neu eingestuft.
+3. Für Agenten-Features (A1–A8) gilt: Ein Fehler wird nicht mit Sonderlogik
+   behoben, sondern an der Anbindung (Ziel 3).
+
+---
+
+## Optionale Meilensteine
+
+Nicht nötig für die Ziele aus dem Design. Werden bei Bedarf eingeplant und nach
+denselben Regeln geschnitten.
+
+| Thema | Bezug | Inkrement (Skizze) |
+|---|---|---|
+| Renovate-PRs automatisch mergen | M3, M8 | Wie `renovate-finish.yml` im Vorbild: Ein Renovate-PR wird gemergt, sobald alle CI-Jobs grün sind; sonst bekommt der Owner einen Hinweis. |
+| Push und Pull aus der Sandbox | G4, S9 | Dokumentierte sbx-env mit Git-Secret; Push aus dem SBX-Workspace gelingt. |
+| Weitere Editoren | E2, K3 | Aktion aus M19 für die in M19 als machbar festgehaltenen Editoren. |
+| Skripte mit dauerhaftem Port | T2, K4 | Ein Dev-Server-Skript in der Sandbox ist vom Mac aus über den Link in der App erreichbar. |
+| Reparatur bei Versionsabweichung | H5 | Aus der Meldung in M20 heraus startet ein Agent in einem lokalen Worktree, der die sbx-env anhebt. |
+| Sprung in den neuen Workspace | P2 | Nach dem Anlegen öffnet die App den SBX-Workspace direkt (falls in M14 ein Weg gefunden wurde). |
