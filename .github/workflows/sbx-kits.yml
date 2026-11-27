@@ -41,9 +41,10 @@ jobs:
   validate:
     name: Validate ${{ matrix.kit }} kit
     needs: kits
-    # On main, the publish job validates the pushed kit instead. An empty
+    # TODO On main, the publish job validates the pushed kit instead. An empty
     # matrix is an error.
-    if: github.ref != 'refs/heads/main' && needs.kits.outputs.kits != '[]'
+    # if: github.ref != 'refs/heads/main' && needs.kits.outputs.kits != '[]'
+    if: needs.kits.outputs.kits != '[]'
     concurrency:
       group: sbx-kits-validate-${{ github.ref }}-${{ matrix.kit }}
       cancel-in-progress: true
