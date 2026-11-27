@@ -981,6 +981,10 @@ sich der Bedarf je Sandbox über `sandboxOptions`.
   - v0.54: SSH-Config muss neu erzeugt werden, das Klon-Remote läuft über einen
     neuen Transport
 - `env create`, `env run` und `env rm` haben keine JSON-Ausgabe.
+- Nachtrag M2 (2026-11-27): `sbx kit validate` scheitert auf einem
+  GitHub-Runner ohne Docker-Anmeldung mit „not signed in to Docker“ (sbx
+  v0.54.1). Die CI lässt `check-paseo-kit.sh` deshalb aus; Kit-Build und
+  `kit-tck validate` decken die Prüfung dort ab.
 
 **Bewertung:** geklärt
 

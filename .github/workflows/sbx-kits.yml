@@ -91,7 +91,10 @@ jobs:
       - name: Run kit tests
         env:
           KIT: ${{ matrix.kit }}
-          SKIP_CHECKS: ""
+          # check-paseo-kit.sh: `sbx kit validate` needs a Docker sign-in
+          # ("not signed in to Docker"); the build and kit-tck steps above cover
+          # the same checks. See doc/FEASIBILITY.md, S11.
+          SKIP_CHECKS: check-paseo-kit.sh
         run: |
           set -euo pipefail
           shopt -s nullglob
