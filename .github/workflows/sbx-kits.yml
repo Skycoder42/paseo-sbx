@@ -72,6 +72,7 @@ jobs:
       - name: Build kit
         uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
         with:
+          source: .
           files: src/sbx-kit-${{ matrix.kit }}/${{ matrix.kit }}.hcl
           targets: ${{ matrix.kit }}-kit
           allow: fs.write=${{ runner.temp }}
