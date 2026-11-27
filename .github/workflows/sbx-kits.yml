@@ -1,0 +1,121 @@
+name: Sandbox kits
+
+# Only kit related changes trigger the workflow; every run validates all kits.
+on:
+  pull_request:
+    paths: &kit-paths
+      - src/sbx-kit-*/**
+      - tool/sbx/**
+      - test/base.sh
+      - test/sbx-kit-*/**
+      - .github/workflows/sbx-kits.yml
+  push:
+    branches:
+      - main
+    paths: *kit-paths
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  PLATFORMS: linux/amd64,linux/arm64
+
+jobs:
+  kits:
+    name: List kits
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      kits: ${{ steps.list.outputs.kits }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: list
+        name: List kits
+        run: echo "kits=$(tool/sbx/list-kits.sh)" >> "$GITHUB_OUTPUT"
+
+  validate:
+    name: Validate ${{ matrix.kit }} kit
+    needs: kits
+    # On main, the publish job validates the pushed kit instead. An empty
+    # matrix is an error.
+    if: github.ref != 'refs/heads/main' && needs.kits.outputs.kits != '[]'
+    concurrency:
+      group: sbx-kits-validate-${{ github.ref }}-${{ matrix.kit }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.kits.outputs.kits) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install kit-tck
+        run: tool/sbx/install-kit-tck.sh
+      - name: Install sbx
+        run: tool/sbx/install-sbx.sh
+      - name: Setup QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - name: Setup docker buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build kit
+        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        with:
+          files: src/sbx-kit-${{ matrix.kit }}/${{ matrix.kit }}.hcl
+          targets: ${{ matrix.kit }}-kit
+          allow: fs.write=${{ runner.temp }}
+          provenance: mode=max
+          sbom: true
+          pull: true
+          no-cache: true
+          set: |
+            *.platform=${{ env.PLATFORMS }}
+            *.output=type=oci,dest=${{ runner.temp }}/kit-layout,tar=false
+            *.tags=sbx-kit-${{ matrix.kit }}:${{ matrix.version }}
+      - name: Validate kit
+        env:
+          VERSION: ${{ matrix.version }}
+        run: kit-tck validate --verbose --layout "$RUNNER_TEMP/kit-layout" "$VERSION"
+      - name: Run kit tests
+        env:
+          KIT: ${{ matrix.kit }}
+          SKIP_CHECKS: ""
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          checks=("test/sbx-kit-$KIT"/check-*.sh)
+          if [ "${#checks[@]}" -eq 0 ]; then
+            echo "::warning::No checks in test/sbx-kit-$KIT"
+            exit 0
+          fi
+          failed=()
+          for check in "${checks[@]}"; do
+            name=$(basename "$check")
+            if [[ " $SKIP_CHECKS " == *" $name "* ]]; then
+              echo "::notice::Skipping $name (SKIP_CHECKS)"
+              continue
+            fi
+            echo "::group::$name"
+            if "$check"; then
+              result=passed
+            else
+              result=failed
+              failed+=("$name")
+            fi
+            echo "::endgroup::"
+            echo "$name: $result"
+          done
+          if [ "${#failed[@]}" -gt 0 ]; then
+            echo "::error::Failed checks: ${failed[*]}"
+            exit 1
+          fi

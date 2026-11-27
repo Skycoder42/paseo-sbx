@@ -78,8 +78,8 @@ Nach **M23** sind die Ziele aus dem Design erfüllt.
 
 Aufbau und Werkzeuge folgen dem Vorbild
 [Skycoder42/dart_test_tools](https://github.com/Skycoder42/dart_test_tools):
-Kits unter `sbx/<kit>/<kit>.yaml`, Hilfsskripte unter `sbx/tool/`, Workflows
-`sbx-kits-validate.yml` und `sbx-kits.yml`.
+Kits unter `sbx/<kit>/<kit>.yaml`, Hilfsskripte unter `sbx/tool/`, Workflow
+`sbx-kits.yml` (im Vorbild zusätzlich `sbx-kits-validate.yml`).
 
 ### M1 – Basis-Kit mit Paseo-Daemon
 
@@ -134,14 +134,11 @@ lokalen Pfad.
 
   Die Versionen stehen in diesen Skripten und nicht in den Workflows, damit
   Renovate sie mit dem `GITHUB_TOKEN` ändern darf (M3).
-- `.github/workflows/sbx-kits-validate.yml` (wiederverwendbar, `workflow_call`):
-  - erkennt, ob sich seit der Abzweigung vom Default-Branch etwas an den Kits
-    oder den Kit-Workflows geändert hat,
-  - baut dann jedes Kit für `linux/amd64` und `linux/arm64` als OCI-Layout mit
-    Provenance und SBOM,
-  - prüft es mit `kit-tck validate`.
 - `.github/workflows/sbx-kits.yml`:
-  - auf Branches: ruft die Validierung auf,
+  - startet per Pfadfilter nur bei Änderungen an den Kits oder am Workflow,
+  - auf Branches: baut jedes Kit für `linux/amd64` und `linux/arm64` als
+    OCI-Layout mit Provenance und SBOM, prüft es mit `kit-tck validate` und
+    führt die Kit-Tests aus,
   - auf `main`: baut und pusht jedes Kit nur per Digest, validiert es, signiert es
     mit `sbx kit sign`, erzeugt eine Build-Provenance-Attestierung, verifiziert
     Signatur und Attestierung und setzt erst danach die Tags `<version>`,
@@ -159,8 +156,7 @@ lokalen Pfad.
 
 1. PR mit einer Änderung am Kit → die Validierung läuft für beide Plattformen und
    ist grün.
-2. PR ohne Kit-Änderung → die Validierung erkennt keine Kits, der Validierungs-Job
-   wird übersprungen.
+2. PR ohne Kit-Änderung → der Workflow startet nicht.
 3. PR mit absichtlich ungültigem Kit (z. B. Pflichtfeld entfernt) → die
    Validierung ist rot.
 4. Merge nach `main` → die Veröffentlichung ist grün. `sbx kit inspect
