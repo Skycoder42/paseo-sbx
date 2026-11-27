@@ -127,6 +127,21 @@ jobs:
             exit 1
           fi
 
+  renovate-finish:
+    name: Finish Renovate PR
+    needs:
+      - kits
+      - validate
+    # always(): a failed validation must still be reported on the PR
+    if: always() && github.event_name == 'pull_request'
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    uses: Skycoder42/dart_test_tools/.github/workflows/renovate-finish.yml@0f3333728cec280b2a61e27b92e9fe70fc1bdac5 # v8.2.4
+    with:
+      needs: ${{ toJSON(needs) }}
+
   publish:
     name: Publish ${{ matrix.kit }} kit
     needs: kits

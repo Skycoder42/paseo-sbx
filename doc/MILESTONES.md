@@ -213,6 +213,14 @@ auseinanderlaufen (H5).
 - Weil der `GITHUB_TOKEN` keine Workflow-Dateien ändern darf, hält Dependabot die
   GitHub Actions aktuell (`.github/dependabot.yml`, wöchentlich), wie im Vorbild.
 - Die CI prüft `renovate.json` mit `renovate-config-validator`.
+- Renovate-PRs werden automatisch gemergt, sobald die Kit-Validierung grün ist
+  (`renovate-finish.yml` aus dem Vorbild als Job in `sbx-kits.yml`). Weil ein
+  Merge mit dem `GITHUB_TOKEN` keinen `push` auslöst, startet der Job danach
+  `sbx-kits.yml` per `workflow_dispatch` auf `main`. Ist die Validierung rot,
+  bekommt der Owner einen Kommentar im PR. Die Gruppen sind disjunkt bezüglich
+  der ausgelösten Workflows (siehe Rahmenbedingungen im Design). PRs, die keinen
+  Workflow mit Merge-Job auslösen (z. B. Renovate selbst), werden von Hand
+  gemergt.
 
 **Abnahme:**
 
@@ -223,14 +231,14 @@ auseinanderlaufen (H5).
    öffnet einen PR in der Gruppe der Kits, die Kit-Validierung läuft darauf und
    ist grün.
 4. Eine veraltete Action → Dependabot öffnet einen PR.
-5. Der Merge eines Renovate-PRs mit einer neuen Paseo-Version → die
-   Veröffentlichung aus M2 erzeugt eine neue Kit-Version, und
+5. Ein Renovate-PR mit einer neuen Paseo-Version wird nach grüner
+   Kit-Validierung automatisch gemergt → die Veröffentlichung aus M2 erzeugt
+   eine neue Kit-Version, und
    `sbx exec <name> paseo --version` meldet in einer neuen Sandbox die neue
    Version.
 
-**Nicht enthalten:** automatisches Mergen von Renovate-PRs (`renovate-finish` im
-Vorbild), npm-Abhängigkeiten des Plugins und gemeinsames Anheben mit der
-Paseo-Version des Plugins (beides M8).
+**Nicht enthalten:** npm-Abhängigkeiten des Plugins und gemeinsames Anheben mit
+der Paseo-Version des Plugins (beides M8).
 
 ---
 
@@ -391,6 +399,12 @@ bewegt sich in Kit und Plugin immer gemeinsam (H5).
   - die Paseo-Version im Kit (aus M3),
   - `@getpaseo/plugin` im Plugin,
   - `requirements.paseo` im Manifest (Custom-Manager `regex`).
+
+  **Offen:** Diese Gruppe berührt Kit und Plugin und löst damit zwei Workflows
+  mit eigenem Merge-Job aus. Das verletzt die Disjunktheit der Renovate-Gruppen
+  (Rahmenbedingungen im Design). M8 muss klären, wie diese PRs gemergt werden,
+  z. B. von Hand oder durch einen gemeinsamen Merge-Job, der auf beide Workflows
+  wartet.
 - Abhängigkeiten, die die Laufzeitumgebung von Paseo nachbilden (z. B. `react`,
   `react-native`), werden nicht eigenständig angehoben. Sie folgen der
   Paseo-Version und werden mit ihr von Hand angepasst.
@@ -798,7 +812,6 @@ denselben Regeln geschnitten.
 
 | Thema | Bezug | Inkrement (Skizze) |
 |---|---|---|
-| Renovate-PRs automatisch mergen | M3, M8 | Wie `renovate-finish.yml` im Vorbild: Ein Renovate-PR wird gemergt, sobald alle CI-Jobs grün sind; sonst bekommt der Owner einen Hinweis. |
 | Push und Pull aus der Sandbox | G4, S9 | Dokumentierte sbx-env mit Git-Secret; Push aus dem SBX-Workspace gelingt. |
 | Weitere Editoren | E2, K3 | Aktion aus M19 für die in M19 als machbar festgehaltenen Editoren. |
 | Skripte mit dauerhaftem Port | T2, K4 | Ein Dev-Server-Skript in der Sandbox ist vom Mac aus über den Link in der App erreichbar. |
