@@ -1,3 +1,109 @@
 {
-  "$schema": "https://docs.renovatebot.com/renovate-schema.json"
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "dependencyDashboard": { "enabled": true },
+  "prHourlyLimit": 0,
+  "minimumReleaseAge": "3 days",
+  "enabledManagers": ["npm", "custom.regex"],
+  "customManagers": [
+    {
+      "description": "Paseo release installed by the Paseo sbx kit",
+      "customType": "regex",
+      "managerFilePatterns": ["/^src/sbx-kit-paseo/paseo\\.yaml$/"],
+      "matchStrings": [
+        "paseoVersion:\\s*\\n(?:\\s*#.*\\n)*\\s*default:\\s*\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+      ],
+      "depNameTemplate": "@getpaseo/cli",
+      "datasourceTemplate": "npm",
+      "versioningTemplate": "semver"
+    },
+    {
+      "description": "Digest-pinned BuildKit frontends and base images of the sbx kits",
+      "customType": "regex",
+      "managerFilePatterns": ["/^src/sbx-kit-[^/]+/[^/]+\\.(yaml|dockerfile)$/"],
+      "matchStrings": [
+        "# syntax=(?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[0-9a-f]{64})",
+        "ARG [A-Z_]+=(?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[0-9a-f]{64})"
+      ],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
+    },
+    {
+      "description": "kit-tck used to validate the sbx kits",
+      "customType": "regex",
+      "managerFilePatterns": ["/^tool/sbx/install-kit-tck\\.sh$/"],
+      "matchStrings": [
+        "KIT_TCK_TAG=(?<currentValue>\\S+)\\s*\\nKIT_TCK_SHA256=(?<currentDigest>[0-9a-f]{64})"
+      ],
+      "depNameTemplate": "docker/sandbox-kit-spec",
+      "datasourceTemplate": "github-release-attachments",
+      "versioningTemplate": "semver"
+    },
+    {
+      "description": "sbx used to test and sign the sbx kits",
+      "customType": "regex",
+      "managerFilePatterns": ["/^tool/sbx/install-sbx\\.sh$/"],
+      "matchStrings": ["SBX_VERSION=(?<currentValue>\\S+)"],
+      "depNameTemplate": "docker/sbx-releases",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.+)$",
+      "versioningTemplate": "semver"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Paseo updates right away: the Paseo app and the daemon update themselves immediately, the kit must follow",
+      "matchDepNames": ["@getpaseo/cli"],
+      "minimumReleaseAge": null
+    },
+    {
+      "description": "Everything of the sbx kits in its own PR",
+      "matchFileNames": ["src/sbx-kit-*/**", "tool/sbx/**"],
+      "groupName": "sbx kits",
+      "groupSlug": "sbx",
+      "group": { "branchTopic": "sbx" },
+      "prTitleStrict": true
+    },
+    {
+      "description": "The Node base image only moves to even (LTS) majors",
+      "matchDatasources": ["docker"],
+      "matchDepNames": ["docker.io/library/node"],
+      "allowedVersions": "/^\\d*[02468]\\./"
+    },
+    {
+      "description": "New Node majors of the base image may break Paseo",
+      "matchDatasources": ["docker"],
+      "matchDepNames": ["docker.io/library/node"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true,
+      "groupName": "sbx kit node",
+      "groupSlug": "sbx-node",
+      "group": { "branchTopic": "sbx-node" },
+      "prTitleStrict": true
+    },
+    {
+      "description": "New frontend versions may need a migration",
+      "matchDatasources": ["docker"],
+      "matchDepNames": ["docker/sandbox-kit", "docker/dockerfile"],
+      "matchUpdateTypes": ["major", "minor", "patch"],
+      "dependencyDashboardApproval": true,
+      "groupName": "sbx kit frontends",
+      "groupSlug": "sbx-frontends",
+      "group": { "branchTopic": "sbx-frontends" },
+      "prTitleStrict": true
+    },
+    {
+      "description": "Renovate itself and its Node",
+      "matchFileNames": ["tool/renovate/**"],
+      "groupName": "renovate",
+      "groupSlug": "renovate",
+      "group": { "branchTopic": "renovate" },
+      "prTitleStrict": true
+    },
+    {
+      "description": "Node of the Renovate workflow only moves to even (LTS) majors",
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["engines"],
+      "allowedVersions": "/^v?\\d*[02468]\\./"
+    }
+  ]
 }

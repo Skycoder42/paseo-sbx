@@ -187,13 +187,14 @@ auseinanderlaufen (H5).
     `sbx/*/*.dockerfile`,
   - `kit-tck` in `install-kit-tck.sh` (Tag und Checksumme zusammen,
     `github-release-attachments`),
-  - `sbx` in `install-sbx.sh` (deb-Datasource auf Docker's apt-Repository).
+  - `sbx` in `install-sbx.sh` (GitHub-Releases von `docker/sbx-releases`, damit
+    die Abfrage nicht an der Ubuntu-Version des Runners hängt).
 - Regeln, angelehnt an das Vorbild:
   - alle Updates unter `sbx/**` in einer eigenen PR-Gruppe, sodass genau diese PRs
     die Kit-Validierung auslösen,
-  - `minimumReleaseAge` (z. B. 3 Tage) nur für das Dev-Tooling (`kit-tck`, die
-    Frontends, Renovate), nicht für Paseo: Paseo veröffentlicht oft, und App und
-    Mac-Daemon aktualisieren sich sofort (H5),
+  - `minimumReleaseAge` (z. B. 3 Tage) als Default für alles außer Paseo:
+    Paseo veröffentlicht oft, und App und Mac-Daemon aktualisieren sich sofort
+    (H5),
   - neue Versionen der Frontends (`docker/sandbox-kit`, `docker/dockerfile`) nur
     nach Freigabe im Dependency Dashboard, weil sie eine Migration brauchen
     können.
