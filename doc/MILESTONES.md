@@ -39,7 +39,7 @@ Alle Abnahmen nutzen dieselbe Umgebung, damit Ergebnisse vergleichbar bleiben.
 |---|---|---|---|
 | **Phase A – Kit und Infrastruktur (ohne Plugin)** ||||
 | M1 | Basis-Kit mit Paseo-Daemon | Eine aus der sbx-env erstellte Sandbox lässt sich von Hand als Paseo-Host einbinden. | H4, K1, S5, S6, S7 |
-| M2 | CI für das Kit | Kit-Änderungen werden in GitHub Actions validiert; auf `main` wird das Kit signiert und veröffentlicht. | S11, S12 |
+| M2 | CI für das Kit ✅ | Kit-Änderungen werden in GitHub Actions validiert; auf `main` wird das Kit signiert und veröffentlicht. | S11, S12 |
 | M3 | Dependency-Updates | Renovate hält Paseo-Version, Images und Werkzeuge des Kits per PR aktuell. | H5, S11 |
 | **Phase B – Plugin-Grundlagen** ||||
 | M4 | Technisches Grundgerüst | Ein „Hello World“-Plugin lässt sich aus dem Repo installieren und läuft im Mac-Daemon. | P4, P8 |
@@ -117,7 +117,9 @@ pro Workspace trägt, bevor Plugin-Code oder Infrastruktur entsteht.
 **Nicht enthalten:** CI, Veröffentlichung, Renovate, Plugin, automatische
 Host-Registrierung, Umstellen von `origin`, Agent-Credentials.
 
-### M2 – CI für das Kit
+### M2 – CI für das Kit ✅
+
+**Status:** erledigt am 2026-11-27.
 
 **Ziel:** Jede Änderung am Kit wird automatisch geprüft, und Nutzerinnen beziehen
 ein signiertes, nachvollziehbar gebautes Kit aus einer Registry statt aus einem
@@ -189,7 +191,9 @@ auseinanderlaufen (H5).
 - Regeln, angelehnt an das Vorbild:
   - alle Updates unter `sbx/**` in einer eigenen PR-Gruppe, sodass genau diese PRs
     die Kit-Validierung auslösen,
-  - `minimumReleaseAge` (z. B. 3 Tage) für Paseo, `kit-tck` und die Frontends,
+  - `minimumReleaseAge` (z. B. 3 Tage) nur für das Dev-Tooling (`kit-tck`, die
+    Frontends, Renovate), nicht für Paseo: Paseo veröffentlicht oft, und App und
+    Mac-Daemon aktualisieren sich sofort (H5),
   - neue Versionen der Frontends (`docker/sandbox-kit`, `docker/dockerfile`) nur
     nach Freigabe im Dependency Dashboard, weil sie eine Migration brauchen
     können.

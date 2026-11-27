@@ -1,0 +1,20 @@
+{
+  "name": "paseo-sbx-renovate",
+  "private": true,
+  "description": "The Renovate version run by .github/workflows/renovate.yml.",
+  "engines": {
+    "node": "^26.13.1"
+  },
+  "scripts": {
+    "validate": "renovate-config-validator --strict --no-global ../../renovate.json"
+  },
+  "dependencies": {
+    "renovate": "^45.3.2"
+  },
+  "allowScripts": {
+    "re2": true,
+    "protobufjs": false,
+    "core-js-pure": false,
+    "dtrace-provider": false
+  }
+}
