@@ -1,0 +1,9 @@
+{
+  "recommendations": [
+    "hashicorp.hcl",
+    "ms-azuretools.vscode-docker",
+    "github.vscode-github-actions",
+    "timonwong.shellcheck",
+    "redhat.vscode-yaml"
+  ]
+}

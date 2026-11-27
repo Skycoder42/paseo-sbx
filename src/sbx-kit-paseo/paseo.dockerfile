@@ -5,13 +5,14 @@ FROM ${NODE_IMAGE} AS build
 ARG PASEO_VERSION
 
 RUN set -eux; \
+    : "${PASEO_VERSION:?must be set (args.paseoVersion in paseo.yaml)}"; \
     npm install -g --prefix /opt/paseo --no-fund --no-audit --no-update-notifier "@getpaseo/cli@${PASEO_VERSION}"; \
     mkdir -p /opt/paseo/node/bin /out/opt; \
     cp /usr/local/bin/node /opt/paseo/node/bin/node; \
     cp -a /opt/paseo /out/opt/; \
     rm -rf /root/.npm /root/.cache /tmp/*
 
-COPY --chmod=0755 paseo.sh /out/usr/local/bin/paseo
+COPY --chmod=0755 files/paseo.sh /out/usr/local/bin/paseo
 
 # Self-test: the wrapper must work with no Node on the PATH
 RUN set -eux; \
