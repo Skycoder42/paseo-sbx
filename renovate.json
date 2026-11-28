@@ -47,6 +47,16 @@
       "datasourceTemplate": "github-releases",
       "extractVersionTemplate": "^v(?<version>.+)$",
       "versioningTemplate": "semver"
+    },
+    {
+      "description": "bats and its libraries used to test the sbx kits",
+      "customType": "regex",
+      "managerFilePatterns": ["/^tool/bats/install\\.sh$/"],
+      "matchStrings": [
+        "\"(?<depName>bats-core/[a-z-]+) (?<currentValue>v\\S+) (?<currentDigest>[0-9a-f]{40})\""
+      ],
+      "datasourceTemplate": "github-tags",
+      "versioningTemplate": "semver"
     }
   ],
   "packageRules": [
@@ -57,7 +67,7 @@
     },
     {
       "description": "Everything of the sbx kits in its own PR",
-      "matchFileNames": ["src/sbx-kit-*/**", "tool/sbx/**"],
+      "matchFileNames": ["src/sbx-kit-*/**", "tool/sbx/**", "tool/bats/**"],
       "groupName": "sbx kits",
       "groupSlug": "sbx",
       "group": { "branchTopic": "sbx" },

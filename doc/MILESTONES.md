@@ -15,7 +15,7 @@ Stand: 2026-11-26
 3. **Prüfbar.** Die **Abnahme** besteht aus konkreten Prüfschritten mit erwartetem
    Ergebnis. Ein Meilenstein ist fertig, wenn alle Schritte bestanden sind.
    Was sich automatisieren lässt, wird automatisiert (Unit-Tests, Testskript unter
-   `tests/` oder CI). Der Rest wird als Checkliste von Hand geprüft.
+   `test/` oder CI). Der Rest wird als Checkliste von Hand geprüft.
 4. **Risiko zuerst.** Die Reihenfolge folgt dem Blocker-Potenzial aus der
    Machbarkeitsprüfung. Was ein Ziel aus dem Design gefährden kann, kommt früh.
 
@@ -28,9 +28,9 @@ Alle Abnahmen nutzen dieselbe Umgebung, damit Ergebnisse vergleichbar bleiben.
 
 | Baustein | Festlegung |
 |---|---|
-| Versionen | Die im Kit gepinnte Paseo-Version (zu Beginn 0.17.4), App und Mac-Daemon auf derselben Version. `sbx` v0.54.1 bzw. die in `sbx/tool/install-sbx.sh` gepinnte Version. Abweichungen werden in der Abnahme notiert. |
+| Versionen | Die im Kit gepinnte Paseo-Version (zu Beginn 0.17.4), App und Mac-Daemon auf derselben Version. `sbx` v0.54.1 bzw. die in `tool/sbx/install-sbx.sh` gepinnte Version. Abweichungen werden in der Abnahme notiert. |
 | Mac-Daemon | `"pluginsEnabled": true` in `~/.paseo/config.json` (P8), `sbx setup ssh` eingerichtet (K1). |
-| Test-Repo | Ein kleines Wegwerf-Repository, das in M1 entsteht (`tests/fixture-repo/` als Vorlage). `origin` zeigt auf eine echte GitHub-URL, damit die Projektgruppierung (H2) prüfbar ist. Im Root liegt eine `sbxenv.yaml`, die das Kit aus M1 einbindet, als lokalen Pfad oder ab M2 aus der Registry. Agent `shell`, sofern ein Meilenstein nichts anderes sagt. |
+| Test-Repo | Ein kleines Wegwerf-Repository, das in M1 entsteht (erzeugt von `test/sbx-kit-paseo/util/create-fixture-repo.sh`). `origin` zeigt auf eine echte GitHub-URL, damit die Projektgruppierung (H2) prüfbar ist. Im Root liegt eine `sbxenv.yaml`, die das Kit aus M1 einbindet, als lokalen Pfad oder ab M2 aus der Registry. Agent `shell`, sofern ein Meilenstein nichts anderes sagt. |
 | Aufräumen | Nach jeder Abnahme: Test-Sandboxes mit `sbx rm --force` entfernen, Test-Hosts mit `paseo host rm` austragen. |
 
 ## Übersicht
@@ -38,9 +38,9 @@ Alle Abnahmen nutzen dieselbe Umgebung, damit Ergebnisse vergleichbar bleiben.
 | # | Meilenstein | Inkrement in einem Satz | Klärt |
 |---|---|---|---|
 | **Phase A – Kit und Infrastruktur (ohne Plugin)** ||||
-| M1 | Basis-Kit mit Paseo-Daemon | Eine aus der sbx-env erstellte Sandbox lässt sich von Hand als Paseo-Host einbinden. | H4, K1, S5, S6, S7 |
-| M2 | CI für das Kit ✅ | Kit-Änderungen werden in GitHub Actions validiert; auf `main` wird das Kit signiert und veröffentlicht. | S11, S12 |
-| M3 | Dependency-Updates | Renovate hält Paseo-Version, Images und Werkzeuge des Kits per PR aktuell. | H5, S11 |
+| M1 ✅ | Basis-Kit mit Paseo-Daemon | Eine aus der sbx-env erstellte Sandbox lässt sich von Hand als Paseo-Host einbinden. | H4, K1, S5, S6, S7 |
+| M2 ✅ | CI für das Kit | Kit-Änderungen werden in GitHub Actions validiert; auf `main` wird das Kit signiert und veröffentlicht. | S11, S12 |
+| M3 ✅ | Dependency-Updates | Renovate hält Paseo-Version, Images und Werkzeuge des Kits per PR aktuell. | H5, S11 |
 | **Phase B – Plugin-Grundlagen** ||||
 | M4 | Technisches Grundgerüst | Ein „Hello World“-Plugin lässt sich aus dem Repo installieren und läuft im Mac-Daemon. | P4, P8 |
 | M5 | Dev-Tooling | Skripte installieren, laden, beobachten und räumen auf; eine Änderung ist ohne Daemon-Neustart sichtbar. | – |
@@ -78,17 +78,17 @@ Nach **M23** sind die Ziele aus dem Design erfüllt.
 
 Aufbau und Werkzeuge folgen dem Vorbild
 [Skycoder42/dart_test_tools](https://github.com/Skycoder42/dart_test_tools):
-Kits unter `sbx/<kit>/<kit>.yaml`, Hilfsskripte unter `sbx/tool/`, Workflow
+Kits unter `src/sbx-kit-<kit>/<kit>.yaml`, Hilfsskripte unter `tool/sbx/`, Workflow
 `sbx-kits.yml` (im Vorbild zusätzlich `sbx-kits-validate.yml`).
 
-### M1 – Basis-Kit mit Paseo-Daemon
+### M1 – Basis-Kit mit Paseo-Daemon ✅
 
 **Ziel:** Belegen, dass die Kernidee mit den aktuellen Versionen und einer Sandbox
 pro Workspace trägt, bevor Plugin-Code oder Infrastruktur entsteht.
 
 **Inkrement:**
 
-- Ein V3-Mixin-Kit unter `sbx/paseo/` (`paseo.yaml`, `paseo.dockerfile`,
+- Ein V3-Mixin-Kit unter `src/sbx-kit-paseo/` (`paseo.yaml`, `paseo.dockerfile`,
   `README.md`), abgeleitet vom Paseo-Kit des Spikes:
   - installiert den Paseo-Daemon in der Version 0.17.4,
   - startet ihn bei jedem Boot im Hintergrund (`long-running@1`),
@@ -97,9 +97,9 @@ pro Workspace trägt, bevor Plugin-Code oder Infrastruktur entsteht.
   - BuildKit-Frontend per Digest (`# syntax=docker/sandbox-kit:3@sha256:…`),
   - Basis-Images per Digest (`ARG …=node:…@sha256:…`),
   - Paseo-Version als Default eines Kit-Arguments.
-- Das Test-Repo (`tests/fixture-repo/`) mit einer `sbxenv.yaml`, die das Kit per
+- Das Test-Repo (erzeugt von `test/sbx-kit-paseo/util/create-fixture-repo.sh`) mit einer `sbxenv.yaml`, die das Kit per
   lokalem Pfad einbindet.
-- Eine kurze Anleitung in `sbx/paseo/README.md`, wie man die Sandbox von Hand
+- Eine kurze Anleitung in `src/sbx-kit-paseo/README.md`, wie man die Sandbox von Hand
   erstellt und als Host einbindet.
 
 **Abnahme:**
@@ -127,7 +127,7 @@ lokalen Pfad.
 
 **Inkrement:**
 
-- Hilfsskripte unter `sbx/tool/`, wie im Vorbild:
+- Hilfsskripte unter `tool/sbx/`, wie im Vorbild:
   - `list-kits.sh`: alle Kits mit Version als JSON-Matrix,
   - `kit-version.sh`: Version eines Kits, auch wenn sie auf ein Kit-Argument
     verweist,
@@ -173,7 +173,7 @@ lokalen Pfad.
 **Nicht enthalten:** Renovate, CI für das Plugin (kommt mit M7), Release-Prozess
 für das Plugin.
 
-### M3 – Dependency-Updates
+### M3 – Dependency-Updates ✅
 
 **Ziel:** Kit und Werkzeuge bleiben ohne Handarbeit aktuell. Insbesondere folgt die
 Paseo-Version im Kit den Paseo-Releases, damit App und Sandbox-Daemon nicht
@@ -299,7 +299,7 @@ mit je einem Befehl und ohne Neustart von Daemon oder App.
 - `dev:reload` und `dev:watch`: laden das Plugin nach einer Änderung neu
   (`paseo plugin reload`), `dev:watch` automatisch bei jeder Dateiänderung.
 - `dev:logs`: zeigt die Ausgabe des Plugins (`paseo plugin logs`).
-- `fixture:up` / `fixture:down`: legt das Test-Repo aus `tests/fixture-repo/` an
+- `fixture:up` / `fixture:down`: legt das Test-Repo per `test/sbx-kit-paseo/util/create-fixture-repo.sh` an
   bzw. entfernt es.
 - `cleanup`: entfernt alle Test-Sandboxes und Test-Hosts anhand eines festen
   Namenspräfixes (vgl. [Gemeinsame Testumgebung](#gemeinsame-testumgebung)).
@@ -332,7 +332,7 @@ dazukommt.
   mit Prettier. TypeScript bleibt im strikten Modus.
 - Unit-Tests mit Vitest für Server-Teil und gemeinsamen Code, mit
   Abdeckungsbericht. Der RPC des „Hello World“ bekommt einen ersten Test.
-- Shell-Skripte unter `sbx/tool/` und `tool/` werden mit `shellcheck` geprüft und
+- Shell-Skripte unter `tool/` werden mit `shellcheck` geprüft und
   mit `shfmt` formatiert.
 - npm-Skripte `lint`, `format`, `format:check`, `test` und `check`. `check`
   bündelt Typprüfung, Lint, Formatprüfung, Tests und `shellcheck`.
@@ -614,7 +614,7 @@ anlegen und benutzen.
 
 **Inkrement:** Laut Machbarkeitsprüfung übernimmt Paseos Wiederverbinden über SSH
 das Starten der Sandbox (S6). Das Inkrement ist deshalb zuerst ein
-wiederholbares Testprotokoll unter `tests/`. Nur wenn es fehlschlägt, kommt ein
+wiederholbares Testprotokoll unter `test/`. Nur wenn es fehlschlägt, kommt ein
 Abgleich beim Start des Plugins dazu (Sandbox und Daemon starten, Host
 aktivieren).
 
@@ -790,7 +790,7 @@ Beginn entschieden und hier ergänzt.
 
 **Ziel:** Nachweis, dass Ziel 2 und Ziel 3 aus dem Design erfüllt sind.
 
-**Inkrement:** Eine Checkliste unter `tests/`, die jedes Feature mit Einstufung
+**Inkrement:** Eine Checkliste unter `test/`, die jedes Feature mit Einstufung
 „Pflicht“ aus der [Feature-Aufstellung](DESIGN.md#feature-aufstellung) in einem
 SBX-Workspace durchspielt, einschließlich Sprachmodus (X2) und Nutzungsanzeige
 (X5). Pro Feature: Prüfschritt, Ergebnis, Datum, Versionen.

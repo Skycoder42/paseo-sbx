@@ -6,6 +6,7 @@ on:
     paths: &kit-paths
       - src/sbx-kit-*/**
       - tool/sbx/**
+      - tool/bats/**
       - test/base.sh
       - test/sbx-kit-*/**
       - .github/workflows/sbx-kits.yml
@@ -44,9 +45,7 @@ jobs:
   validate:
     name: Validate ${{ matrix.kit }} kit
     needs: kits
-    # On main, the publish job validates the pushed kit instead. An empty
-    # matrix is an error.
-    if: github.ref != 'refs/heads/main' && needs.kits.outputs.kits != '[]'
+    if: needs.kits.outputs.kits != '[]'
     concurrency:
       group: sbx-kits-validate-${{ github.ref }}-${{ matrix.kit }}
       cancel-in-progress: true
@@ -90,48 +89,114 @@ jobs:
         env:
           VERSION: ${{ matrix.version }}
         run: kit-tck validate --verbose --layout "$RUNNER_TEMP/kit-layout" "$VERSION"
-      - name: Run kit tests
-        env:
-          KIT: ${{ matrix.kit }}
-          # check-paseo-kit.sh: `sbx kit validate` needs a Docker sign-in
-          # ("not signed in to Docker"); the build and kit-tck steps above cover
-          # the same checks. See doc/FEASIBILITY.md, S11.
-          SKIP_CHECKS: check-paseo-kit.sh
+      - name: Upload kit layout
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kit-layout-${{ matrix.kit }}
+          path: ${{ runner.temp }}/kit-layout
+          if-no-files-found: error
+          retention-days: 3
+
+  test:
+    name: Test ${{ matrix.level }} ${{ matrix.target.kit }} (${{ matrix.runner }})
+    needs:
+      - kits
+      - validate
+    if: needs.kits.outputs.kits != '[]'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.kits.outputs.kits) }}
+        level:
+          - unit
+          - integration
+        runner:
+          - ubuntu-latest
+          - ubuntu-24.04-arm
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download kit layout
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kit-layout-${{ matrix.target.kit }}
+          path: ${{ runner.temp }}/kit-layout
+      - name: Install bats
         run: |
-          set -euo pipefail
-          shopt -s nullglob
-          checks=("test/sbx-kit-$KIT"/check-*.sh)
-          if [ "${#checks[@]}" -eq 0 ]; then
-            echo "::warning::No checks in test/sbx-kit-$KIT"
+          tool/bats/install.sh
+          echo "$PWD/.cache/bats/bats-core/bin" >> "$GITHUB_PATH"
+      - name: Run tests
+        env:
+          TEST_DIR: test/sbx-kit-${{ matrix.target.kit }}/${{ matrix.level }}
+          KIT_LAYOUT: ${{ runner.temp }}/kit-layout
+        run: |
+          if [ ! -d "$TEST_DIR" ]; then
+            echo "::warning::No tests in $TEST_DIR"
             exit 0
           fi
-          failed=()
-          for check in "${checks[@]}"; do
-            name=$(basename "$check")
-            if [[ " $SKIP_CHECKS " == *" $name "* ]]; then
-              echo "::notice::Skipping $name (SKIP_CHECKS)"
-              continue
-            fi
-            echo "::group::$name"
-            if "$check"; then
-              result=passed
-            else
-              result=failed
-              failed+=("$name")
-            fi
-            echo "::endgroup::"
-            echo "$name: $result"
-          done
-          if [ "${#failed[@]}" -gt 0 ]; then
-            echo "::error::Failed checks: ${failed[*]}"
+          bats --timing --print-output-on-failure "$TEST_DIR"
+
+  e2e:
+    name: Test e2e ${{ matrix.target.kit }} (${{ matrix.runner }})
+    needs:
+      - kits
+      - test
+    if: needs.kits.outputs.kits != '[]'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.kits.outputs.kits) }}
+        runner:
+          - ubuntu-latest
+          - ubuntu-24.04-arm
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install sbx
+        run: tool/sbx/install-sbx.sh
+      # sbx runs the sandboxes as microVMs
+      - name: Enable KVM
+        run: |
+          if [ ! -e /dev/kvm ]; then
+            echo "::error::No /dev/kvm on $RUNNER_ARCH, sbx cannot start sandboxes"
             exit 1
           fi
+          sudo chmod 666 /dev/kvm
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Install bats
+        run: |
+          tool/bats/install.sh
+          echo "$PWD/.cache/bats/bats-core/bin" >> "$GITHUB_PATH"
+      - name: Run tests
+        env:
+          TEST_DIR: test/sbx-kit-${{ matrix.target.kit }}/e2e
+          KIT_REF: src/sbx-kit-${{ matrix.target.kit }}
+        run: |
+          if [ ! -d "$TEST_DIR" ]; then
+            echo "::warning::No tests in $TEST_DIR"
+            exit 0
+          fi
+          bats --timing --print-output-on-failure "$TEST_DIR"
 
   renovate-finish:
     name: Finish Renovate PR
     needs:
       - kits
       - validate
+      - test
+      - e2e
     # always(): a failed validation must still be reported on the PR
     if: always() && github.event_name == 'pull_request'
     permissions:
@@ -144,7 +209,10 @@ jobs:
 
   publish:
     name: Publish ${{ matrix.kit }} kit
-    needs: kits
+    needs:
+      - kits
+      - test
+      - e2e
     if: github.ref == 'refs/heads/main' && needs.kits.outputs.kits != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 180
