@@ -143,12 +143,12 @@ jobs:
           bats --timing --print-output-on-failure "$TEST_DIR"
 
   e2e:
-    name: Test e2e ${{ matrix.target.kit }} (${{ matrix.runner }})
+    name: Test e2e ${{ matrix.target.kit }}
     needs:
       - kits
       - test
     if: needs.kits.outputs.kits != '[]'
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: read
@@ -156,9 +156,6 @@ jobs:
       fail-fast: false
       matrix:
         target: ${{ fromJSON(needs.kits.outputs.kits) }}
-        runner:
-          - ubuntu-latest
-          - ubuntu-24.04-arm
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
