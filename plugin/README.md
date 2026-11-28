@@ -1,0 +1,23 @@
+# paseo-sbx plugin
+
+A [Paseo](https://github.com/getpaseo/paseo) plugin that runs workspaces in sbx sandboxes. It needs Paseo 0.18.1 or newer with `"pluginsEnabled": true` in `~/.paseo/config.json`.
+
+## Usage
+
+```sh
+paseo plugin install ./plugin
+paseo plugin reload paseo-sbx
+paseo plugin logs paseo-sbx
+paseo plugin remove paseo-sbx
+```
+
+In the app, open the Command Center (⌘K / Ctrl+K) and select **paseo-sbx: Hello World**.
+
+## Development
+
+Requires Node 24.
+
+```sh
+npm ci
+npm run typecheck
+```

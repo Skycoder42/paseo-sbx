@@ -28,7 +28,7 @@ Alle Abnahmen nutzen dieselbe Umgebung, damit Ergebnisse vergleichbar bleiben.
 
 | Baustein | Festlegung |
 |---|---|
-| Versionen | Die im Kit gepinnte Paseo-Version (zu Beginn 0.17.4), App und Mac-Daemon auf derselben Version. `sbx` v0.54.1 bzw. die in `tool/sbx/install-sbx.sh` gepinnte Version. Abweichungen werden in der Abnahme notiert. |
+| Versionen | Die im Kit gepinnte Paseo-Version (zu Beginn 0.17.4, ab M4 0.18.1), App und Mac-Daemon auf derselben Version. `sbx` v0.54.1 bzw. die in `tool/sbx/install-sbx.sh` gepinnte Version. Abweichungen werden in der Abnahme notiert. |
 | Mac-Daemon | `"pluginsEnabled": true` in `~/.paseo/config.json` (P8), `sbx setup ssh` eingerichtet (K1). |
 | Test-Repo | Ein kleines Wegwerf-Repository, das in M1 entsteht. `origin` zeigt auf eine echte GitHub-URL, damit die Projektgruppierung (H2) prüfbar ist. Im Root liegt eine `sbxenv.yaml`, die das Kit aus M1 einbindet, als lokalen Pfad oder ab M2 aus der Registry. Agent `shell`, sofern ein Meilenstein nichts anderes sagt. |
 | Aufräumen | Nach jeder Abnahme: Test-Sandboxes mit `sbx rm --force` entfernen, Test-Hosts mit `paseo host rm` austragen. |
@@ -262,9 +262,10 @@ läuft, mit Client- und Server-Teil, aber noch ohne fachliche Funktion.
   - `package.json` mit `package-lock.json`, festgelegter Node-Version (passend zur
     Node-Version, mit der Paseo Plugins ausführt, P4) und `files`-Liste,
   - `@getpaseo/plugin` exakt auf die Paseo-Version des Kits gepinnt,
-  - `tsconfig.json` im strikten Modus, `npm run typecheck`.
-- Ein „Hello World“: ein Beitrag im Client (z. B. `addCommandCenterItem`) ruft
-  einen RPC im Server-Teil auf und zeigt dessen Antwort an, etwa
+  - TypeScript im strikten Modus mit getrennten Konfigurationen für Client und
+    Server, `npm run typecheck`.
+- Ein „Hello World“: ein Eintrag im Command Center öffnet einen Plugin-Screen.
+  Der Screen ruft einen RPC im Server-Teil auf und zeigt dessen Antwort an, etwa
   „Hallo von paseo-sbx“ mit der Node-Version des Plugin-Prozesses. Damit ist der
   Weg Client → Server → Client einmal durchlaufen.
 - Kurze Anleitung in `plugin/README.md`: Voraussetzungen (`pluginsEnabled`, P8),
@@ -328,8 +329,8 @@ dazukommt.
 
 **Inkrement:**
 
-- Linting mit ESLint (`typescript-eslint`, Regeln für React Hooks), Formatierung
-  mit Prettier. TypeScript bleibt im strikten Modus.
+- Linting mit oxlint (Regeln für TypeScript und React Hooks), Formatierung mit
+  oxfmt, wie Paseo selbst. TypeScript bleibt im strikten Modus.
 - Unit-Tests mit Vitest für Server-Teil und gemeinsamen Code, mit
   Abdeckungsbericht. Der RPC des „Hello World“ bekommt einen ersten Test.
 - Shell-Skripte unter `tool/` werden mit `shellcheck` geprüft und
@@ -418,7 +419,7 @@ bewegt sich in Kit und Plugin immer gemeinsam (H5).
 1. `renovate-config-validator` ist grün.
 2. Das Dependency Dashboard listet die npm-Abhängigkeiten des Plugins, aber keine
    eigenständigen Updates für `react` und `react-native`.
-3. Eine bewusst veraltete Dev-Abhängigkeit (z. B. ESLint eine Minor-Version
+3. Eine bewusst veraltete Dev-Abhängigkeit (z. B. oxlint eine Minor-Version
    zurück) → Renovate öffnet eine PR, die CI aus M7 läuft darauf und ist grün.
 4. Kit und Plugin bewusst eine Paseo-Version zurücksetzen → Renovate öffnet
    **eine** PR, die Paseo-Version im Kit, `@getpaseo/plugin` und

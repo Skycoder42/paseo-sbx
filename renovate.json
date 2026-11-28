@@ -114,6 +114,11 @@
       "matchManagers": ["npm"],
       "matchDepTypes": ["engines"],
       "allowedVersions": "/^v?\\d*[02468]\\./"
+    },
+    {
+      "description": "The Paseo plugin gets no updates until M8, it has no CI before M7",
+      "matchFileNames": ["plugin/**"],
+      "enabled": false
     }
   ]
 }

@@ -276,8 +276,11 @@ braucht einen Spike. Die Lösungsidee oben ist ein Kandidat dafür.
 
 **Ergebnis:** Ja.
 
-- Plugins laufen ohne Sandbox als eigener Node-Subprozess des Daemons (Node 24
-  aus Electron, `paseo:packages/server/src/server/plugins/runtime.ts:305-310`).
+- Plugins laufen ohne Sandbox als eigener Node-Subprozess des Daemons
+  (`fork(process.execPath)`, `paseo:packages/server/src/server/plugins/runtime.ts:305-310`).
+  Die Node-Version ist also die des Daemon-Prozesses: in der Mac-App Electron,
+  also Node 24, beim CLI-Daemon die Node des Systems. Der Compiler baut den
+  Server-Teil für `node20`.
 - Das SDK bringt `spawnProcess` und `execCommand` mit.
 - Timeouts: Hooks und RPCs 30 s, Worktree-Manager 120 s, Subscriptions unbegrenzt.
   Lang laufende Schritte wie die interaktive sbx-Freigabe müssen deshalb
