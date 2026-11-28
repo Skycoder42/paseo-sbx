@@ -51,7 +51,7 @@ require_workload_image() {
 
 # Prints "<ID> <VERSION_CODENAME>" from the image's /etc/os-release.
 os_release() {
-  docker run --rm --pull missing --platform "$(kit_platform)" --entrypoint sh "$1" \
+  docker run --rm --quiet --pull missing --platform "$(kit_platform)" --entrypoint sh "$1" \
     -c '. /etc/os-release && echo "${ID:-?} ${VERSION_CODENAME:-?}"'
 }
 
