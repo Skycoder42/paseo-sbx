@@ -30,7 +30,7 @@ Alle Abnahmen nutzen dieselbe Umgebung, damit Ergebnisse vergleichbar bleiben.
 |---|---|
 | Versionen | Die im Kit gepinnte Paseo-Version (zu Beginn 0.17.4), App und Mac-Daemon auf derselben Version. `sbx` v0.54.1 bzw. die in `tool/sbx/install-sbx.sh` gepinnte Version. Abweichungen werden in der Abnahme notiert. |
 | Mac-Daemon | `"pluginsEnabled": true` in `~/.paseo/config.json` (P8), `sbx setup ssh` eingerichtet (K1). |
-| Test-Repo | Ein kleines Wegwerf-Repository, das in M1 entsteht (erzeugt von `test/sbx-kit-paseo/util/create-fixture-repo.sh`). `origin` zeigt auf eine echte GitHub-URL, damit die Projektgruppierung (H2) prüfbar ist. Im Root liegt eine `sbxenv.yaml`, die das Kit aus M1 einbindet, als lokalen Pfad oder ab M2 aus der Registry. Agent `shell`, sofern ein Meilenstein nichts anderes sagt. |
+| Test-Repo | Ein kleines Wegwerf-Repository, das in M1 entsteht. `origin` zeigt auf eine echte GitHub-URL, damit die Projektgruppierung (H2) prüfbar ist. Im Root liegt eine `sbxenv.yaml`, die das Kit aus M1 einbindet, als lokalen Pfad oder ab M2 aus der Registry. Agent `shell`, sofern ein Meilenstein nichts anderes sagt. |
 | Aufräumen | Nach jeder Abnahme: Test-Sandboxes mit `sbx rm --force` entfernen, Test-Hosts mit `paseo host rm` austragen. |
 
 ## Übersicht
@@ -97,7 +97,7 @@ pro Workspace trägt, bevor Plugin-Code oder Infrastruktur entsteht.
   - BuildKit-Frontend per Digest (`# syntax=docker/sandbox-kit:3@sha256:…`),
   - Basis-Images per Digest (`ARG …=node:…@sha256:…`),
   - Paseo-Version als Default eines Kit-Arguments.
-- Das Test-Repo (erzeugt von `test/sbx-kit-paseo/util/create-fixture-repo.sh`) mit einer `sbxenv.yaml`, die das Kit per
+- Das Test-Repo mit einer `sbxenv.yaml`, die das Kit per
   lokalem Pfad einbindet.
 - Eine kurze Anleitung in `src/sbx-kit-paseo/README.md`, wie man die Sandbox von Hand
   erstellt und als Host einbindet.
@@ -299,7 +299,7 @@ mit je einem Befehl und ohne Neustart von Daemon oder App.
 - `dev:reload` und `dev:watch`: laden das Plugin nach einer Änderung neu
   (`paseo plugin reload`), `dev:watch` automatisch bei jeder Dateiänderung.
 - `dev:logs`: zeigt die Ausgabe des Plugins (`paseo plugin logs`).
-- `fixture:up` / `fixture:down`: legt das Test-Repo per `test/sbx-kit-paseo/util/create-fixture-repo.sh` an
+- `fixture:up` / `fixture:down`: legt das Test-Repo an
   bzw. entfernt es.
 - `cleanup`: entfernt alle Test-Sandboxes und Test-Hosts anhand eines festen
   Namenspräfixes (vgl. [Gemeinsame Testumgebung](#gemeinsame-testumgebung)).
