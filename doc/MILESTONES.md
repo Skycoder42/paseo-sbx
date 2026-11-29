@@ -328,25 +328,24 @@ dazukommt.
 - Linting mit oxlint (Regeln für TypeScript und React Hooks), Formatierung mit
   oxfmt, wie Paseo selbst. TypeScript bleibt im strikten Modus.
 - Unit-Tests mit Vitest für Server-Teil und gemeinsamen Code, mit
-  Abdeckungsbericht. Der RPC des „Hello World“ bekommt einen ersten Test.
-- Shell-Skripte unter `tool/` und `plugin/scripts/` werden mit `shellcheck`
-  geprüft und mit `shfmt` formatiert.
+  Abdeckungsbericht. Die Tests liegen in `__tests__`-Ordnern und gehören nicht
+  zum Paket. Der RPC des „Hello World“ bekommt einen ersten Test.
 - npm-Skripte `lint`, `format`, `format:check`, `test` und `check`. `check`
-  bündelt Typprüfung, Lint, Formatprüfung, Tests und `shellcheck`.
+  bündelt Typprüfung, Lint, Formatprüfung und Tests.
 
 **Abnahme:**
 
 1. `npm run check` ist auf dem aktuellen Stand grün.
 2. Je ein absichtlich eingebauter Fehler macht `check` rot, mit verständlicher
-   Meldung: Typfehler, Lint-Verstoß, falsche Formatierung, fehlschlagender Test,
-   `shellcheck`-Befund in einem Skript.
+   Meldung: Typfehler, Lint-Verstoß, falsche Formatierung, fehlschlagender Test.
 3. `npm run format` behebt die falsche Formatierung aus 2, danach ist `check`
    wieder grün.
 4. Der Abdeckungsbericht wird erzeugt und weist den Test des „Hello World“ aus.
 
 **Nicht enthalten:** CI, Git-Hooks (z. B. pre-commit), Tests für den Client-Teil.
 Ob und wie der Client-Teil getestet wird, wird entschieden, sobald er Logik
-bekommt.
+bekommt. Shell-Skripte unter `tool/` und `plugin/scripts/` werden nicht geprüft,
+sie sind selbst Entwicklungswerkzeuge.
 
 ### M7 – CI für das Plugin
 

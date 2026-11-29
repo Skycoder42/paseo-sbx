@@ -1,0 +1,33 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "ignorePatterns": ["coverage/**"],
+  "plugins": ["react", "react-perf", "unicorn", "typescript", "oxc", "import", "promise", "vitest"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "error"
+  },
+  "rules": {
+    "react/react-in-jsx-scope": "off",
+    "react-hooks/rules-of-hooks": "error",
+    "react-hooks/exhaustive-deps": "error",
+
+    "no-shadow": "error",
+    "no-nested-ternary": "error",
+    "no-unneeded-ternary": "error",
+    "no-unused-expressions": "error",
+    "no-useless-catch": "error",
+    "preserve-caught-error": "error",
+    "unicorn/consistent-function-scoping": "off",
+
+    "typescript/no-explicit-any": "error",
+    "typescript/prefer-as-const": "error",
+    "typescript/consistent-type-definitions": ["error", "interface"],
+
+    "promise/always-return": "error",
+    "promise/no-multiple-resolved": "error",
+
+    "react/jsx-no-useless-fragment": "error",
+    "react/no-array-index-key": "error"
+  }
+}

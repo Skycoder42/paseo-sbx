@@ -19,7 +19,8 @@ Requires Node 24 and `jq`.
 
 ```sh
 npm ci
-npm run typecheck
+npm run check         # typecheck, lint, format check and tests with coverage
+npm run format        # fix formatting
 npm run dev:install    # install from this directory, or reload if installed
 npm run dev:reload     # typecheck and reload after a change
 npm run dev:uninstall

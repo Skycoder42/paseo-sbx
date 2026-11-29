@@ -1,7 +1,7 @@
 import { type PluginScreenProps, useRpc } from "@getpaseo/plugin/client";
 import { useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { Pressable, Text, View } from "react-native";
 import { helloRpc } from "../shared/hello";
 
@@ -14,6 +14,7 @@ export function HelloScreen({ theme, layout }: PluginScreenProps) {
     onError: (error) => toast.error(`paseo-sbx: ${error.message}`),
   });
   const { mutate } = hello;
+  const askAgain = useCallback(() => mutate(), [mutate]);
 
   useEffect(() => {
     mutate();
@@ -44,25 +45,36 @@ export function HelloScreen({ theme, layout }: PluginScreenProps) {
     [theme, layout.compact],
   );
 
+  const accessibilityState = useMemo(() => ({ disabled: hello.isPending }), [hello.isPending]);
+  const buttonStyle = useMemo(
+    () => [styles.button, hello.isPending && styles.buttonDisabled],
+    [styles, hello.isPending],
+  );
+
+  let status = null;
+  if (hello.isPending) {
+    status = <Text style={styles.muted}>Asking the daemon…</Text>;
+  } else if (hello.isError) {
+    status = <Text style={styles.error}>Request failed: {hello.error.message}</Text>;
+  } else if (hello.isSuccess) {
+    status = (
+      <>
+        <Text style={styles.title}>{hello.data.message}</Text>
+        <Text style={styles.muted}>Daemon Node version: {hello.data.nodeVersion}</Text>
+      </>
+    );
+  }
+
   return (
     <View style={styles.screen}>
-      {hello.isPending ? (
-        <Text style={styles.muted}>Asking the daemon…</Text>
-      ) : hello.isError ? (
-        <Text style={styles.error}>Request failed: {hello.error.message}</Text>
-      ) : hello.isSuccess ? (
-        <>
-          <Text style={styles.title}>{hello.data.message}</Text>
-          <Text style={styles.muted}>Daemon Node version: {hello.data.nodeVersion}</Text>
-        </>
-      ) : null}
+      {status}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Ask the daemon again"
-        accessibilityState={{ disabled: hello.isPending }}
+        accessibilityState={accessibilityState}
         disabled={hello.isPending}
-        onPress={() => mutate()}
-        style={[styles.button, hello.isPending && styles.buttonDisabled]}
+        onPress={askAgain}
+        style={buttonStyle}
       >
         <Text style={styles.buttonText}>{hello.isError ? "Retry" : "Ask again"}</Text>
       </Pressable>

@@ -9,19 +9,22 @@
     "url": "git+https://github.com/Skycoder42/paseo-sbx.git",
     "directory": "plugin"
   },
-  "engines": {
-    "node": "^24.22.3"
-  },
   "files": [
     "paseo-plugin.json",
     "index.client.tsx",
     "index.server.ts",
     "client/",
     "server/",
-    "shared/"
+    "shared/",
+    "!**/__tests__/"
   ],
   "scripts": {
     "typecheck": "tsc -p tsconfig.client.json && tsc -p tsconfig.server.json",
+    "lint": "oxlint",
+    "format": "oxfmt .",
+    "format:check": "oxfmt --check .",
+    "test": "vitest run --coverage",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run test",
     "dev:install": "scripts/install.sh",
     "dev:uninstall": "scripts/uninstall.sh",
     "dev:reload": "scripts/reload.sh"
@@ -31,9 +34,16 @@
     "@tanstack/react-query": "^5.90.11",
     "@types/node": "^24.0.0",
     "@types/react": "~19.2.0",
+    "@vitest/coverage-v8": "^4.1.12",
+    "oxfmt": "^0.46.0",
+    "oxlint": "^1.95.0",
     "react": "19.1.0",
     "react-native": "0.81.5",
     "typescript": "^5.9.3",
+    "vitest": "^4.1.12",
     "zod": "^4.4.3"
+  },
+  "engines": {
+    "node": "^24.22.3"
   }
 }
