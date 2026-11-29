@@ -11,7 +11,7 @@ paseo plugin logs paseo-sbx
 paseo plugin remove paseo-sbx
 ```
 
-In the app, open the Command Center (⌘K / Ctrl+K) and select **paseo-sbx: Hello World**.
+In the app, open **New workspace**, pick a project and click **SBX**. The modal shows the dialog values and the versions of `sbx` and `git` on the host.
 
 ## Development
 
