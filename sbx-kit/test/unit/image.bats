@@ -96,6 +96,17 @@ os_release() {
   assert_output --regexp '^v[0-9]+\.[0-9]+\.[0-9]+$'
 }
 
+@test "The bundled node takes only glibc from the workload image" {
+  require_workload_image
+  local glibc='(^|/)(linux-vdso|linux-gate|ld-linux[^/ ]*|libc|libm|libdl|libpthread|librt|libresolv|libutil)[.]so'
+  run in_workload ldd /opt/paseo/node/bin/node
+  assert_success
+  refute_output --partial "not found"
+  run awk -v glibc="$glibc" '$1 !~ glibc && $0 !~ "/opt/paseo/node/(bin/[.][.]/)?lib/"' <<<"$output"
+  assert_success
+  assert_output ""
+}
+
 @test "paseo --version reports paseoVersion without node on the PATH" {
   require_workload_image
   local version
