@@ -46,7 +46,7 @@ Alle Abnahmen nutzen dieselbe Umgebung, damit Ergebnisse vergleichbar bleiben.
 | M5 ✅ | Dev-Tooling | Skripte installieren, laden und entfernen das Plugin; eine Änderung ist ohne Daemon-Neustart sichtbar. | – |
 | M6 ✅ | Linting, Formatting, Testing | Ein Befehl prüft Typen, Lint, Format und Tests; jeder Verstoß macht ihn rot. | – |
 | M7 ✅ | CI für das Plugin | GitHub Actions validieren, testen und paketieren das Plugin; das Paket lässt sich installieren. | – |
-| M8 | Renovate für das Plugin | npm-Abhängigkeiten werden per PR aktuell gehalten; Paseo-Versionen von Kit und Plugin ziehen gemeinsam nach. | H5 |
+| M8 ✅ | Renovate für das Plugin | npm-Abhängigkeiten werden per PR aktuell gehalten; Paseo-Versionen von Kit und Plugin ziehen gemeinsam nach. | H5 |
 | **Phase C – SBX-Workspace anlegen** ||||
 | M9 | Durchstich im Dialog | Die Action „In Sandbox erstellen“ erscheint im Dialog und öffnet ein Modal mit den Dialogwerten. | P1, P4 |
 | M10 | Vorprüfung | Das Modal zeigt „bereit“ oder einen konkreten Abbruchgrund, ohne etwas zu verändern. | S2 |
@@ -388,7 +388,7 @@ installierbares Paket gebaut. Es gibt keinen Release-Ablauf.
 **Nicht enthalten:** Release, Versionierung, Veröffentlichung des Pakets,
 Branch-Schutzregeln.
 
-### M8 – Renovate für das Plugin
+### M8 – Renovate für das Plugin ✅
 
 **Ziel:** Die Abhängigkeiten des Plugins bleiben aktuell, und die Paseo-Version
 bewegt sich in Kit und Plugin immer gemeinsam (H5).
