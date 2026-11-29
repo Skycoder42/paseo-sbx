@@ -51,7 +51,7 @@ Alle Abnahmen nutzen dieselbe Umgebung, damit Ergebnisse vergleichbar bleiben.
 | M9 ✅ | Durchstich im Dialog | Die Action „In Sandbox erstellen“ erscheint im Dialog und öffnet ein Modal mit den Dialogwerten. | P1, P4 |
 | M10 ✅ | Vorprüfung | Das Modal zeigt „bereit“ oder einen konkreten Abbruchgrund, ohne etwas zu verändern. | S2 |
 | M11 | Plan und Freigabe | Das Modal zeigt den Plan von `sbx env plan`; Abbrechen hinterlässt alles wie vorher. | P5, S4 |
-| M12 | Sandbox erstellen | Nach der Bestätigung existiert eine Sandbox mit dem Ziel-Branch, der Haupt-Checkout ist wiederhergestellt. | S2, S4 |
+| M12 | Sandbox erstellen | Nach der Bestätigung existiert eine Sandbox mit dem Ziel-Branch. | S2, S4 |
 | M13 | Host einbinden | Der Daemon der neuen Sandbox erscheint automatisch als Host in der App. | P6, H1 |
 | M14 | Workspace anlegen | Der SBX-Workspace erscheint unter dem richtigen Projekt und ist benutzbar. **Erster nutzbarer Stand.** | P2, H2 |
 | **Phase D – Lebenszyklus** ||||
@@ -512,14 +512,17 @@ auf dem Mac ausführen würde.
 
 **Inkrement:**
 
-- Nach bestandener Vorprüfung checkt das Plugin den Ziel-Branch im Haupt-Checkout
-  aus bzw. legt ihn an.
+- Die Vorprüfung warnt, wenn ein Workspace der App im Haupt-Checkout arbeitet:
+  Er wird durch das Auschecken verändert.
+- Ein grauer Hinweis über „Weiter“ sagt, dass das Plugin den Haupt-Checkout auf
+  den Ziel-Branch umstellt und nicht zurückwechselt.
+- Nach „Weiter“ checkt das Plugin den Ziel-Branch im Haupt-Checkout aus bzw.
+  legt ihn an und spult ihn bei Bedarf vor (M10).
 - Es ruft `sbx env plan --clone --name <name>` auf und zeigt die Ausgabe im Modal.
 - Buttons „Bestätigen“ (in diesem Meilenstein noch ohne Wirkung) und „Abbrechen“.
-- Bei „Abbrechen“, bei einem Fehler von `sbx env plan` und beim Schließen des
-  Modals stellt das Plugin den vorherigen Branch wieder her. Ein neu angelegter
-  Branch wird wieder gelöscht, ein Fast-Forward des Ziel-Branches (M10) wird
-  zurückgenommen.
+- Kein Rückweg: Nach dem Auschecken bleibt der Haupt-Checkout, wie er ist, auch
+  bei „Abbrechen“, bei einem Fehler und beim Schließen des Modals (festgelegt
+  2026-11-29).
 - Festlegung des Namensschemas für Sandboxes (eindeutig pro Workspace).
 
 **Abnahme:**
@@ -527,24 +530,22 @@ auf dem Mac ausführen würde.
 1. Im Test-Repo zeigt das Modal den Plan, inklusive Host-Befehlen und Kits aus der
    `sbxenv.yaml`.
 2. Eine Test-`sbxenv.yaml` mit `lifecycle`-Hook → der Hook steht sichtbar im Plan.
-3. Nach „Abbrechen“: derselbe Branch wie vorher, `git status` sauber, ein neu
-   angelegter Branch existiert nicht mehr, `sbx ls` unverändert.
-4. Mit einer ungültigen `sbxenv.yaml` zeigt das Modal die Fehlermeldung von `sbx`,
-   und der Branch ist wiederhergestellt.
+3. Nach „Abbrechen“: Der Ziel-Branch ist ausgecheckt, `git status` ist sauber,
+   `sbx ls` ist unverändert.
+4. Mit einer ungültigen `sbxenv.yaml` zeigt das Modal die Fehlermeldung von `sbx`.
+5. Ein lokaler Workspace der App im Haupt-Checkout → Warnung in der Vorprüfung
+   mit seinem Namen. Ohne einen solchen Workspace keine Warnung.
 
 **Nicht enthalten:** `sbx env create`.
 
 ### M12 – Sandbox erstellen
 
-**Ziel:** Nach der Bestätigung entsteht die Sandbox, und der Haupt-Checkout ist
-danach wieder frei.
+**Ziel:** Nach der Bestätigung entsteht die Sandbox.
 
 **Inkrement:**
 
 - „Bestätigen“ ruft `sbx env create --clone --force --name <name>` auf.
 - Der Fortschritt läuft als Subscription und erscheint im Modal.
-- Danach stellt das Plugin den vorherigen Branch wieder her, auch wenn `create`
-  fehlschlägt.
 - Schlägt `create` fehl, entfernt das Plugin eine halb erstellte Sandbox wieder.
 
 **Abnahme:**
@@ -552,11 +553,11 @@ danach wieder frei.
 1. Nach der Bestätigung zeigt `sbx ls` die Sandbox mit dem erwarteten Namen.
 2. `sbx exec <name> git -C <pfad> branch --show-current` zeigt den Ziel-Branch;
    `<pfad>` ist derselbe Pfad wie auf dem Mac.
-3. Auf dem Mac ist der vorherige Branch ausgecheckt, `git status` ist sauber.
+3. Auf dem Mac ist weiter der Ziel-Branch ausgecheckt, `git status` ist sauber.
 4. Der Fortschritt ist im Modal sichtbar, solange `create` läuft (z. B. der
    Image-Download beim ersten Mal).
 5. Ein erzwungener Fehler (z. B. ein Kit, das sich nicht bauen lässt) → Meldung im
-   Modal, Branch wiederhergestellt, keine Sandbox in `sbx ls`.
+   Modal, keine Sandbox in `sbx ls`.
 6. Zwei Sandboxes aus demselben Repo nacheinander → zwei Einträge in `sbx ls`,
    keine Namenskollision.
 

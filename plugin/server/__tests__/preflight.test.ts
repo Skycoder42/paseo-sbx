@@ -5,6 +5,7 @@ import { type BaseRef, preflightRpc } from "../../shared/preflight";
 import { parseWorktreeList } from "../git";
 import { type PreflightOutput, runPreflight } from "../preflight";
 import type { RunCommand } from "../run-command";
+import type { ListWorkspaces, WorkspaceEntry } from "../workspaces";
 import {
   createRepo,
   GIT_TEST_ENV,
@@ -15,6 +16,20 @@ import {
   tempDir,
 } from "./git-repo";
 
+const PROJECT_ID = "project-1";
+
+/** A daemon without workspaces in any project. */
+const noWorkspaces: ListWorkspaces = () =>
+  Promise.resolve({ entries: [], pageInfo: { nextCursor: null, hasMore: false } });
+
+function workspacesIn(...entries: WorkspaceEntry[]): ListWorkspaces {
+  return () => Promise.resolve({ entries, pageInfo: { nextCursor: null, hasMore: false } });
+}
+
+function localWorkspace(name: string, directory: string): WorkspaceEntry {
+  return { name, workspaceDirectory: directory, archivingAt: null };
+}
+
 function base(name: string): BaseRef {
   return { type: "branch", name };
 }
@@ -24,8 +39,13 @@ async function preflight(
   baseRef: BaseRef,
   branch: string | null = null,
   run?: RunCommand,
+  listWorkspaces: ListWorkspaces = noWorkspaces,
 ): Promise<PreflightOutput> {
-  const result = await runPreflight({ rootPath, baseRef, branch }, run);
+  const result = await runPreflight(
+    { projectId: PROJECT_ID, rootPath, baseRef, branch },
+    listWorkspaces,
+    run,
+  );
   // Every result must satisfy the RPC contract.
   expect(() => preflightRpc.output.parse(result)).not.toThrow();
   return result;
@@ -512,6 +532,94 @@ describe("runPreflight: Paseo kit", () => {
     const [warning] = warningsOf(await preflight(repo.path, base("main"))) as { message: string }[];
 
     expect(warning?.message).toContain(`, and neither does ${userFile}.`);
+  });
+});
+
+describe("runPreflight: workspaces on the main checkout", () => {
+  function warningsOf(result: PreflightOutput): unknown {
+    return result.status === "ready" ? result.warnings : result;
+  }
+
+  it("warns about a workspace that works in the main checkout", async () => {
+    const repo = createRepo();
+    const list = vi.fn<ListWorkspaces>(workspacesIn(localWorkspace("Fix login", repo.path)));
+
+    const result = await preflight(repo.path, base("main"), null, undefined, list);
+
+    expect(warningsOf(result)).toEqual([
+      {
+        reason: "workspace-on-checkout",
+        message: `Workspace “Fix login” works in ${repo.path}. Continuing switches its branch and changes the files there.`,
+      },
+    ]);
+    expect(list).toHaveBeenCalledWith(
+      expect.objectContaining({ filter: { projectId: PROJECT_ID } }),
+    );
+  });
+
+  it("names all workspaces in a single warning", async () => {
+    const repo = createRepo();
+    const list = workspacesIn(
+      localWorkspace("A", repo.path),
+      localWorkspace("B", repo.path),
+      localWorkspace("C", repo.path),
+    );
+
+    const result = await preflight(repo.path, base("main"), null, undefined, list);
+
+    expect(warningsOf(result)).toEqual([
+      {
+        reason: "workspace-on-checkout",
+        message: expect.stringMatching(/^Workspaces “A”, “B” and “C” work in /),
+      },
+    ]);
+  });
+
+  it("finds the main checkout's workspaces when started from a linked worktree", async () => {
+    const repo = createRepo();
+    const worktree = join(tempDir(), "wt");
+    repo.git("worktree", "add", "--quiet", "-b", "feature", worktree);
+    const list = workspacesIn(
+      localWorkspace("Main", repo.path),
+      localWorkspace("Feature", worktree),
+    );
+
+    const result = await preflight(worktree, base("main"), "fix", undefined, list);
+
+    expect(warningsOf(result)).toEqual([
+      expect.objectContaining({ message: expect.stringContaining("Workspace “Main” works") }),
+    ]);
+  });
+
+  it("stays ready and warns when the workspaces cannot be listed", async () => {
+    const repo = createRepo();
+    const error = new Error("daemon gone");
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const result = await preflight(repo.path, base("main"), null, undefined, () =>
+      Promise.reject(error),
+    );
+
+    expect(result.status).toBe("ready");
+    expect(warningsOf(result)).toEqual([
+      {
+        reason: "workspaces-unknown",
+        message: `Could not check whether open workspaces work in ${repo.path}. If one does, continuing changes its files.`,
+      },
+    ]);
+    expect(console.error).toHaveBeenCalledWith(
+      `paseo-sbx: listing the workspaces of ${PROJECT_ID} failed`,
+      error,
+    );
+  });
+
+  it("lists the workspaces only once the repository is ready", async () => {
+    const repo = createRepo();
+    repo.write({ "new.txt": "x" });
+    const list = vi.fn<ListWorkspaces>(noWorkspaces);
+
+    expectBlocked(await preflight(repo.path, base("main"), null, undefined, list), "dirty");
+    expect(list).not.toHaveBeenCalled();
   });
 });
 

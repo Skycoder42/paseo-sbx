@@ -28,7 +28,8 @@
     "test:install": "scripts/install-test.sh",
     "dev:install": "scripts/install.sh",
     "dev:uninstall": "scripts/uninstall.sh",
-    "dev:reload": "scripts/reload.sh"
+    "dev:reload": "scripts/reload.sh",
+    "dev:logs": "scripts/logs.sh"
   },
   "dependencies": {
     "yaml": "^2.9.1"

@@ -1,4 +1,4 @@
-import { readFile, realpath } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
@@ -6,7 +6,9 @@ import { execCommand } from "@getpaseo/plugin/server";
 import type { BlockReason, PreflightWarning, Target, preflightRpc } from "../shared/preflight";
 import { git, parseWorktreeList, tryGit } from "./git";
 import { PASEO_KIT_REPOSITORY, referencesPaseoKit } from "./paseo-kit";
+import { canonical } from "./paths";
 import { describeFailure, type RunCommand } from "./run-command";
+import { findWorkspacesOnCheckout, type ListWorkspaces } from "./workspaces";
 
 export type PreflightInput = RpcInput<typeof preflightRpc>;
 export type PreflightOutput = RpcOutput<typeof preflightRpc>;
@@ -30,15 +32,17 @@ class Blocked extends Error {
 /**
  * Checks, without changing anything, whether a sandbox can be created from the project at
  * `rootPath` for the base and branch chosen in the New workspace dialog. Stops at the first
- * problem and reports it as `blocked`; never throws.
+ * problem and reports it as `blocked`; never throws. `listWorkspaces` is the daemon's
+ * `workspaces.list`, used to warn about workspaces that work in the main checkout.
  */
 export async function runPreflight(
   input: PreflightInput,
+  listWorkspaces: ListWorkspaces,
   run: RunCommand = execCommand,
 ): Promise<PreflightOutput> {
   let result: PreflightOutput;
   try {
-    result = await check(input, run);
+    result = await check(input, listWorkspaces, run);
   } catch (error) {
     result =
       error instanceof Blocked
@@ -54,7 +58,11 @@ export async function runPreflight(
   return result;
 }
 
-async function check(input: PreflightInput, run: RunCommand): Promise<PreflightOutput> {
+async function check(
+  input: PreflightInput,
+  listWorkspaces: ListWorkspaces,
+  run: RunCommand,
+): Promise<PreflightOutput> {
   const { baseRef } = input;
   if (baseRef.type === "change-request") {
     throw new Blocked(
@@ -78,6 +86,10 @@ async function check(input: PreflightInput, run: RunCommand): Promise<PreflightO
   const kitWarning = await checkPaseoKit(run, mainCheckout, target, targetCommit);
   if (kitWarning !== null) {
     warnings.push(kitWarning);
+  }
+  const workspaceWarning = await checkWorkspaces(listWorkspaces, input.projectId, mainCheckout);
+  if (workspaceWarning !== null) {
+    warnings.push(workspaceWarning);
   }
   const currentBranch = await tryGit(run, mainCheckout, [
     "symbolic-ref",
@@ -311,6 +323,38 @@ async function checkPaseoKit(
   };
 }
 
+/**
+ * Warns when Paseo workspaces work directly in the main checkout: continuing switches its branch
+ * under them. Not a block, and a failed query only turns into a warning.
+ */
+async function checkWorkspaces(
+  listWorkspaces: ListWorkspaces,
+  projectId: string,
+  mainCheckout: string,
+): Promise<PreflightWarning | null> {
+  let names: string[];
+  try {
+    names = await findWorkspacesOnCheckout(listWorkspaces, projectId, mainCheckout);
+  } catch (error) {
+    console.error(`paseo-sbx: listing the workspaces of ${projectId} failed`, error);
+    return {
+      reason: "workspaces-unknown",
+      message: `Could not check whether open workspaces work in ${mainCheckout}. If one does, continuing changes its files.`,
+    };
+  }
+  if (names.length === 0) {
+    return null;
+  }
+  const quoted = names.map((name) => `“${name}”`);
+  const list =
+    quoted.length === 1 ? quoted[0] : `${quoted.slice(0, -1).join(", ")} and ${quoted.at(-1)}`;
+  const subject = names.length === 1 ? `Workspace ${list} works` : `Workspaces ${list} work`;
+  return {
+    reason: "workspace-on-checkout",
+    message: `${subject} in ${mainCheckout}. Continuing switches its branch and changes the files there.`,
+  };
+}
+
 function describeTarget(target: Target): string {
   return target.kind === "new"
     ? `${shortRef(target.startPoint)}, the start of the new branch ${target.branch},`
@@ -343,12 +387,4 @@ function lines(text: string): string[] {
     .split(/\r?\n/)
     .map((line) => line.trimEnd())
     .filter((line) => line.length > 0);
-}
-
-async function canonical(path: string): Promise<string> {
-  try {
-    return await realpath(path);
-  } catch {
-    return path;
-  }
 }

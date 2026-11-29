@@ -15,14 +15,22 @@ interface PreflightSectionProps {
   styles: Styles;
   theme: PluginTheme;
   hostId: string;
+  projectId: string | null;
   rootPath: string | null;
   baseRef: BaseRef | null;
   branch: string | null;
 }
 
-export function PreflightSection({ rootPath, baseRef, ...props }: PreflightSectionProps) {
-  if (rootPath !== null && baseRef !== null) {
-    return <PreflightResult {...props} rootPath={rootPath} baseRef={baseRef} />;
+export function PreflightSection({
+  projectId,
+  rootPath,
+  baseRef,
+  ...props
+}: PreflightSectionProps) {
+  if (projectId !== null && rootPath !== null && baseRef !== null) {
+    return (
+      <PreflightResult {...props} projectId={projectId} rootPath={rootPath} baseRef={baseRef} />
+    );
   }
   const { styles } = props;
   return (
@@ -39,14 +47,19 @@ function PreflightResult({
   styles,
   theme,
   hostId,
+  projectId,
   rootPath,
   baseRef,
   branch,
-}: Omit<PreflightSectionProps, "rootPath" | "baseRef"> & { rootPath: string; baseRef: BaseRef }) {
+}: Omit<PreflightSectionProps, "projectId" | "rootPath" | "baseRef"> & {
+  projectId: string;
+  rootPath: string;
+  baseRef: BaseRef;
+}) {
   const preflight = useRpc(preflightRpc);
   const query = useQuery({
-    queryKey: ["paseo-sbx", "preflight", hostId, rootPath, baseRef, branch],
-    queryFn: () => preflight({ rootPath, baseRef, branch }),
+    queryKey: ["paseo-sbx", "preflight", hostId, projectId, rootPath, baseRef, branch],
+    queryFn: () => preflight({ projectId, rootPath, baseRef, branch }),
     staleTime: 0,
     retry: false,
   });

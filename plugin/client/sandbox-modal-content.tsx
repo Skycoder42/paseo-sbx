@@ -36,6 +36,7 @@ export function SandboxModalContent({ theme }: { theme: PluginTheme }) {
           styles={styles}
           theme={theme}
           hostId={newWorkspace.host.id}
+          projectId={newWorkspace.project?.id ?? null}
           rootPath={rootPath}
           baseRef={newWorkspace.baseRef}
           branch={newWorkspace.branch}

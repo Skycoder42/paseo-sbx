@@ -189,8 +189,10 @@ Deshalb funktionieren Agenten, Terminals, Dateien und Git dort ohne Sonderlogik
    ausgecheckt bzw. neu angelegt.
    - Hat der Haupt-Checkout uncommittete Änderungen oder ist der Branch schon in
      einem anderen Worktree ausgecheckt, bricht das Plugin ab.
-   - Nach dem Erstellen der Sandbox (Schritt 6) stellt das Plugin den vorherigen
-     Branch wieder her. Bis dahin ist der Haupt-Checkout belegt.
+   - Das Plugin stellt den vorherigen Branch nicht wieder her. Der Haupt-Checkout
+     bleibt auf dem Ziel-Branch, auch bei Abbruch oder Fehler. Das Modal weist
+     vorher darauf hin und warnt, wenn ein Workspace der App im Haupt-Checkout
+     arbeitet (festgelegt 2026-11-29).
 4. **sbx-env prüfen.** Das Plugin prüft, ob im Root des Haupt-Checkouts eine
    `sbxenv.yaml` liegt.
    - Fehlt sie, wird abgebrochen.
@@ -230,7 +232,6 @@ paseo-sbx-Plugin (Mac)                                   Modal
    ├─ 4. sbxenv.yaml vorhanden?    ── nein ──────────► Abbruch
    ├─ 5. sbx env plan --clone      ──────────────────► Plan, Bestätigung
    ├─ 6. sbx env create --clone --force ─────────────► Fortschritt
-   │     danach vorherigen Branch wiederherstellen (zu 3.)
    ├─ 7. warten, bis der Paseo-Daemon in der Sandbox antwortet
    ├─ 8. Daemon per SSH als Paseo-Host hinterlegen
    └─ 9. Workspace auf diesem Host anlegen ──────────► fertig

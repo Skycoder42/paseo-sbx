@@ -39,7 +39,11 @@ export const blockReasonSchema = z.enum([
 
 export type BlockReason = z.infer<typeof blockReasonSchema>;
 
-export const warningReasonSchema = z.enum(["no-paseo-kit"]);
+export const warningReasonSchema = z.enum([
+  "no-paseo-kit",
+  "workspace-on-checkout",
+  "workspaces-unknown",
+]);
 
 export type WarningReason = z.infer<typeof warningReasonSchema>;
 
@@ -51,6 +55,7 @@ export type PreflightWarning = z.infer<typeof warningSchema>;
 export const preflightRpc = defineRpc({
   name: "repo.preflight",
   input: z.object({
+    projectId: z.string(),
     rootPath: z.string(),
     baseRef: baseRefSchema,
     branch: z.string().nullable(),

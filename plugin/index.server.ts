@@ -7,7 +7,9 @@ import { toolVersionsRpc } from "./shared/tool-versions";
 export default function contribute(server: PluginServerContext) {
   console.log(`paseo-sbx server started (node ${process.version})`);
   server.handle(toolVersionsRpc, () => getToolVersions());
-  server.handle(preflightRpc, (input) => runPreflight(input));
+  server.handle(preflightRpc, (input, context) =>
+    runPreflight(input, (options) => context.paseo.workspaces.list(options)),
+  );
   return () => {
     console.log("paseo-sbx server stopped");
   };
