@@ -99,7 +99,7 @@ os_release() {
 @test "paseo --version reports paseoVersion without node on the PATH" {
   require_workload_image
   local version
-  version="$(tool/sbx/kit-version.sh "$kit_dir")"
+  version="$(tool/sbx/kit-version.sh "$kit_dir/paseo.yaml")"
 
   run in_workload /usr/bin/env -i PATH=/nonexistent /usr/local/bin/paseo --version
   assert_success

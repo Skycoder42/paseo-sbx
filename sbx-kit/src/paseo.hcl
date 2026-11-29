@@ -11,12 +11,12 @@ variable "PASEO_CHECK_IMAGE" {
 }
 
 target "paseo-kit" {
-  context    = "src/sbx-kit-paseo"
+  context    = "sbx-kit/src"
   dockerfile = "paseo.yaml"
 }
 
 target "paseo-test-layer" {
-  context    = "src/sbx-kit-paseo"
+  context    = "sbx-kit/src"
   dockerfile = "paseo.dockerfile"
   args = {
     PASEO_VERSION = PASEO_VERSION

@@ -78,8 +78,8 @@ Nach **M23** sind die Ziele aus dem Design erfüllt.
 
 Aufbau und Werkzeuge folgen dem Vorbild
 [Skycoder42/dart_test_tools](https://github.com/Skycoder42/dart_test_tools):
-Kits unter `src/sbx-kit-<kit>/<kit>.yaml`, Hilfsskripte unter `tool/sbx/`, Workflow
-`sbx-kits.yml` (im Vorbild zusätzlich `sbx-kits-validate.yml`).
+Kit unter `sbx-kit/src/<kit>.yaml`, Tests unter `sbx-kit/test/`, Hilfsskripte unter
+`tool/sbx/`, Workflow `sbx-kits.yml` (im Vorbild zusätzlich `sbx-kits-validate.yml`).
 
 ### M1 – Basis-Kit mit Paseo-Daemon ✅
 
@@ -88,7 +88,7 @@ pro Workspace trägt, bevor Plugin-Code oder Infrastruktur entsteht.
 
 **Inkrement:**
 
-- Ein V3-Mixin-Kit unter `src/sbx-kit-paseo/` (`paseo.yaml`, `paseo.dockerfile`,
+- Ein V3-Mixin-Kit unter `sbx-kit/src/` (`paseo.yaml`, `paseo.dockerfile`,
   `README.md`), abgeleitet vom Paseo-Kit des Spikes:
   - installiert den Paseo-Daemon in der Version 0.17.4,
   - startet ihn bei jedem Boot im Hintergrund (`long-running@1`),
@@ -99,7 +99,7 @@ pro Workspace trägt, bevor Plugin-Code oder Infrastruktur entsteht.
   - Paseo-Version als Default eines Kit-Arguments.
 - Das Test-Repo mit einer `sbxenv.yaml`, die das Kit per
   lokalem Pfad einbindet.
-- Eine kurze Anleitung in `src/sbx-kit-paseo/README.md`, wie man die Sandbox von Hand
+- Eine kurze Anleitung in `sbx-kit/src/README.md`, wie man die Sandbox von Hand
   erstellt und als Host einbindet.
 
 **Abnahme:**
@@ -128,8 +128,7 @@ lokalen Pfad.
 **Inkrement:**
 
 - Hilfsskripte unter `tool/sbx/`, wie im Vorbild:
-  - `list-kits.sh`: alle Kits mit Version als JSON-Matrix,
-  - `kit-version.sh`: Version eines Kits, auch wenn sie auf ein Kit-Argument
+  - `kit-version.sh`: Version des Kits, auch wenn sie auf ein Kit-Argument
     verweist,
   - `install-kit-tck.sh`: `kit-tck` mit gepinntem Tag und geprüfter Checksumme,
   - `install-sbx.sh`: `sbx` in gepinnter Version aus Docker's apt-Repository.
@@ -137,11 +136,11 @@ lokalen Pfad.
   Die Versionen stehen in diesen Skripten und nicht in den Workflows, damit
   Renovate sie mit dem `GITHUB_TOKEN` ändern darf (M3).
 - `.github/workflows/sbx-kits.yml`:
-  - startet per Pfadfilter nur bei Änderungen an den Kits oder am Workflow,
-  - auf Branches: baut jedes Kit für `linux/amd64` und `linux/arm64` als
+  - startet per Pfadfilter nur bei Änderungen am Kit oder am Workflow,
+  - auf Branches: baut das Kit für `linux/amd64` und `linux/arm64` als
     OCI-Layout mit Provenance und SBOM, prüft es mit `kit-tck validate` und
     führt die Kit-Tests aus,
-  - auf `main`: baut und pusht jedes Kit nur per Digest, validiert es, signiert es
+  - auf `main`: baut und pusht das Kit nur per Digest, validiert es, signiert es
     mit `sbx kit sign`, erzeugt eine Build-Provenance-Attestierung, verifiziert
     Signatur und Attestierung und setzt erst danach die Tags `<version>`,
     `<version>-<sha>` und `latest`. Abschließend wird geprüft, dass jeder Tag auf

@@ -1,13 +1,12 @@
 name: Sandbox kits
 
-# Only kit related changes trigger the workflow; every run validates all kits.
+# Only kit related changes trigger the workflow.
 on:
   pull_request:
     paths: &kit-paths
-      - src/sbx-kit-*/**
+      - sbx-kit/**
       - tool/sbx/**
       - tool/bats/**
-      - test/sbx-kit-*/**
       - .github/workflows/sbx-kits.yml
   push:
     branches:
@@ -19,48 +18,34 @@ permissions: {}
 
 env:
   PLATFORMS: linux/amd64,linux/arm64
+  IMAGE: docker.io/skycoder42/sbx-kit-paseo
   SIGNER_WORKFLOW: Skycoder42/paseo-sbx/.github/workflows/sbx-kits.yml
   SIGNER_IDENTITY: https://github.com/Skycoder42/paseo-sbx/.github/workflows/sbx-kits.yml@refs/heads/main
   SIGNER_ISSUER: https://token.actions.githubusercontent.com
 
 jobs:
-  kits:
-    name: List kits
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    outputs:
-      kits: ${{ steps.list.outputs.kits }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: list
-        name: List kits
-        run: echo "kits=$(tool/sbx/list-kits.sh)" >> "$GITHUB_OUTPUT"
-
   validate:
-    name: Validate ${{ matrix.kit }} kit
-    needs: kits
-    if: needs.kits.outputs.kits != '[]'
+    name: Validate kit
     concurrency:
-      group: sbx-kits-validate-${{ github.ref }}-${{ matrix.kit }}
+      group: sbx-kits-validate-${{ github.ref }}
       cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 180
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.kits.outputs.kits) }}
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - id: version
+        name: Read kit version
+        run: |
+          set -euo pipefail
+          version=$(tool/sbx/kit-version.sh sbx-kit/src/paseo.yaml)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Install kit-tck
         run: tool/sbx/install-kit-tck.sh
       - name: Install sbx
@@ -73,8 +58,8 @@ jobs:
         uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
         with:
           source: .
-          files: src/sbx-kit-${{ matrix.kit }}/${{ matrix.kit }}.hcl
-          targets: ${{ matrix.kit }}-kit
+          files: sbx-kit/src/paseo.hcl
+          targets: paseo-kit
           allow: fs.write=${{ runner.temp }}
           provenance: mode=max
           sbom: true
@@ -83,25 +68,22 @@ jobs:
           set: |
             *.platform=${{ env.PLATFORMS }}
             *.output=type=oci,dest=${{ runner.temp }}/kit-layout,tar=false
-            *.tags=sbx-kit-${{ matrix.kit }}:${{ matrix.version }}
+            *.tags=sbx-kit-paseo:${{ steps.version.outputs.version }}
       - name: Validate kit
         env:
-          VERSION: ${{ matrix.version }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: kit-tck validate --verbose --layout "$RUNNER_TEMP/kit-layout" "$VERSION"
       - name: Upload kit layout
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: kit-layout-${{ matrix.kit }}
+          name: kit-layout
           path: ${{ runner.temp }}/kit-layout
           if-no-files-found: error
           retention-days: 3
 
   test:
-    name: Test ${{ matrix.level }} ${{ matrix.target.kit }} (${{ matrix.runner }})
-    needs:
-      - kits
-      - validate
-    if: needs.kits.outputs.kits != '[]'
+    name: Test ${{ matrix.level }} (${{ matrix.runner }})
+    needs: validate
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     permissions:
@@ -109,7 +91,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: ${{ fromJSON(needs.kits.outputs.kits) }}
         level:
           - unit
           - integration
@@ -124,7 +105,7 @@ jobs:
       - name: Download kit layout
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: kit-layout-${{ matrix.target.kit }}
+          name: kit-layout
           path: ${{ runner.temp }}/kit-layout
       - name: Install bats
         run: |
@@ -132,7 +113,7 @@ jobs:
           echo "$PWD/.cache/bats/bats-core/bin" >> "$GITHUB_PATH"
       - name: Run tests
         env:
-          TEST_DIR: test/sbx-kit-${{ matrix.target.kit }}/${{ matrix.level }}
+          TEST_DIR: sbx-kit/test/${{ matrix.level }}
           KIT_LAYOUT: ${{ runner.temp }}/kit-layout
         run: |
           if [ ! -d "$TEST_DIR" ]; then
@@ -144,7 +125,6 @@ jobs:
   renovate-finish:
     name: Finish Renovate PR
     needs:
-      - kits
       - validate
       - test
     # always(): a failed validation must still be reported on the PR
@@ -158,27 +138,23 @@ jobs:
       needs: ${{ toJSON(needs) }}
 
   publish:
-    name: Publish ${{ matrix.kit }} kit
+    name: Publish kit
     needs:
-      - kits
+      - validate
       - test
-    if: github.ref == 'refs/heads/main' && needs.kits.outputs.kits != '[]'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     environment: docker-hub
     concurrency:
-      group: sbx-kit-publish-${{ matrix.kit }}
+      group: sbx-kit-publish
       cancel-in-progress: false
     permissions:
       contents: read
       id-token: write # keyless signing and attestations
       attestations: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.kits.outputs.kits) }}
     env:
-      IMAGE: docker.io/skycoder42/sbx-kit-${{ matrix.kit }}
+      VERSION: ${{ needs.validate.outputs.version }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -191,8 +167,8 @@ jobs:
           images: ${{ env.IMAGE }}
           flavor: latest=false
           tags: |
-            type=raw,value=${{ matrix.version }}
-            type=raw,value=${{ matrix.version }}-${{ github.sha }}
+            type=raw,value=${{ env.VERSION }}
+            type=raw,value=${{ env.VERSION }}-${{ github.sha }}
             type=raw,value=latest
       - name: Install kit-tck
         run: tool/sbx/install-kit-tck.sh
@@ -214,8 +190,8 @@ jobs:
         uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
         with:
           source: .
-          files: src/sbx-kit-${{ matrix.kit }}/${{ matrix.kit }}.hcl
-          targets: ${{ matrix.kit }}-kit
+          files: sbx-kit/src/paseo.hcl
+          targets: paseo-kit
           provenance: mode=max
           sbom: true
           pull: true
@@ -227,11 +203,10 @@ jobs:
       - id: digest
         name: Read kit digest
         env:
-          KIT: ${{ matrix.kit }}
           METADATA: ${{ steps.build.outputs.metadata }}
         run: |
           set -euo pipefail
-          digest=$(jq -er --arg t "$KIT-kit" '.[$t]["containerimage.digest"]' <<< "$METADATA")
+          digest=$(jq -er '.["paseo-kit"]["containerimage.digest"]' <<< "$METADATA")
           if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
             echo "::error::No valid digest in the build metadata: $digest" >&2
             exit 1
@@ -302,6 +277,6 @@ jobs:
         with:
           username: ${{ secrets.dockerHubUsername }}
           password: ${{ secrets.dockerHubToken }}
-          repository: skycoder42/sbx-kit-${{ matrix.kit }}
-          readme-filepath: src/sbx-kit-${{ matrix.kit }}/README.md
+          repository: skycoder42/sbx-kit-paseo
+          readme-filepath: sbx-kit/src/README.md
           enable-url-completion: true

@@ -8,7 +8,7 @@
     {
       "description": "Paseo release installed by the Paseo sbx kit",
       "customType": "regex",
-      "managerFilePatterns": ["/^src/sbx-kit-paseo/paseo\\.yaml$/"],
+      "managerFilePatterns": ["/^sbx-kit/src/paseo\\.yaml$/"],
       "matchStrings": [
         "paseoVersion:\\s*\\n(?:\\s*#.*\\n)*\\s*default:\\s*\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
       ],
@@ -19,7 +19,7 @@
     {
       "description": "Digest-pinned BuildKit frontends and base images of the sbx kits",
       "customType": "regex",
-      "managerFilePatterns": ["/^src/sbx-kit-[^/]+/[^/]+\\.(yaml|dockerfile)$/"],
+      "managerFilePatterns": ["/^sbx-kit/src/[^/]+\\.(yaml|dockerfile)$/"],
       "matchStrings": [
         "# syntax=(?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[0-9a-f]{64})",
         "ARG [A-Z_]+=(?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[0-9a-f]{64})"
@@ -67,7 +67,7 @@
     },
     {
       "description": "Everything of the sbx kits in its own PR",
-      "matchFileNames": ["src/sbx-kit-*/**", "tool/sbx/**", "tool/bats/**"],
+      "matchFileNames": ["sbx-kit/src/**", "tool/sbx/**", "tool/bats/**"],
       "groupName": "sbx kits",
       "groupSlug": "sbx",
       "group": { "branchTopic": "sbx" },

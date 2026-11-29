@@ -2,18 +2,13 @@
 # Prints the published version of a kit: its `version:`, or the default of the
 # kit arg that `version:` references (`${{ kit.args.<name> }}`).
 #
-#   tool/sbx/kit-version.sh <kit-directory>
+#   tool/sbx/kit-version.sh sbx-kit/src/paseo.yaml
 #
-# The kit directory is src/sbx-kit-<kit>/ with the descriptor <kit>.yaml.
-# Used by .github/workflows/sbx-kits*.yml (the workflow cannot spell the
+# Used by .github/workflows/sbx-kits.yml (the workflow cannot spell the
 # reference syntax itself, GitHub Actions would expand it).
 set -euo pipefail
 
-kit_dir=${1:?usage: $0 <kit-directory>}
-kit_dir=${kit_dir%/}
-kit=$(basename "$kit_dir")
-kit=${kit#sbx-kit-}
-descriptor="$kit_dir/$kit.yaml"
+descriptor=${1:?usage: $0 <kit-descriptor>}
 
 if [ ! -f "$descriptor" ]; then
   echo "$descriptor: no such kit descriptor" >&2

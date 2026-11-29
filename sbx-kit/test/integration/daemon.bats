@@ -123,7 +123,7 @@ ipv4() {
 @test "The daemon reports paseoVersion" {
   require_daemon
   local version
-  version="$(tool/sbx/kit-version.sh "$kit_dir")"
+  version="$(tool/sbx/kit-version.sh "$kit_dir/paseo.yaml")"
 
   run jq -r '.daemonVersion' "$DAEMON_STATUS"
   assert_success

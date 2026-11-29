@@ -8,7 +8,7 @@ description: >-
   Installs the Paseo daemon at a pinned version, with its own Node under
   /opt/paseo. Starts it on every boot on 127.0.0.1:6767, reachable from the
   host through `ssh <name>.sbx`.
-sourceUrl: https://github.com/Skycoder42/paseo-sbx/tree/main/src/sbx-kit-paseo
+sourceUrl: https://github.com/Skycoder42/paseo-sbx/tree/main/sbx-kit/src
 licenses:
   - BSD-3-Clause # this kit
   - Apache-2.0 # Paseo

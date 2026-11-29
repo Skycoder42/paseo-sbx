@@ -17,7 +17,7 @@ bats_load_library bats-file
 cd "$repo_root" || return 1
 
 # shellcheck disable=SC2034 # used by the test files
-kit_dir=src/sbx-kit-paseo
+kit_dir=sbx-kit/src
 
 # Reports a missing prerequisite: skips the test locally, fails it in CI, so a
 # missing prerequisite never shows up as a green run there.
