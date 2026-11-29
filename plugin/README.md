@@ -15,9 +15,12 @@ In the app, open the Command Center (⌘K / Ctrl+K) and select **paseo-sbx: Hell
 
 ## Development
 
-Requires Node 24.
+Requires Node 24 and `jq`.
 
 ```sh
 npm ci
 npm run typecheck
+npm run dev:install    # install from this directory, or reload if installed
+npm run dev:reload     # typecheck and reload after a change
+npm run dev:uninstall
 ```

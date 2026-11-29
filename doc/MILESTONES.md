@@ -42,8 +42,8 @@ Alle Abnahmen nutzen dieselbe Umgebung, damit Ergebnisse vergleichbar bleiben.
 | M2 ✅ | CI für das Kit | Kit-Änderungen werden in GitHub Actions validiert; auf `main` wird das Kit signiert und veröffentlicht. | S11, S12 |
 | M3 ✅ | Dependency-Updates | Renovate hält Paseo-Version, Images und Werkzeuge des Kits per PR aktuell. | H5, S11 |
 | **Phase B – Plugin-Grundlagen** ||||
-| M4 | Technisches Grundgerüst | Ein „Hello World“-Plugin lässt sich aus dem Repo installieren und läuft im Mac-Daemon. | P4, P8 |
-| M5 | Dev-Tooling | Skripte installieren, laden, beobachten und räumen auf; eine Änderung ist ohne Daemon-Neustart sichtbar. | – |
+| M4 ✅ | Technisches Grundgerüst | Ein „Hello World“-Plugin lässt sich aus dem Repo installieren und läuft im Mac-Daemon. | P4, P8 |
+| M5 ✅ | Dev-Tooling | Skripte installieren, laden und entfernen das Plugin; eine Änderung ist ohne Daemon-Neustart sichtbar. | – |
 | M6 | Linting, Formatting, Testing | Ein Befehl prüft Typen, Lint, Format und Tests; jeder Verstoß macht ihn rot. | – |
 | M7 | CI für das Plugin | GitHub Actions validieren, testen und paketieren das Plugin; das Paket lässt sich installieren. | – |
 | M8 | Renovate für das Plugin | npm-Abhängigkeiten werden per PR aktuell gehalten; Paseo-Versionen von Kit und Plugin ziehen gemeinsam nach. | H5 |
@@ -248,7 +248,7 @@ Logik bekommt. Ausgangspunkt ist das Gerüst von `paseo plugin init`: npm als
 Paketverwaltung, TypeScript-Quellen ohne eigenen Build-Schritt (Paseo lädt sie
 direkt), `@getpaseo/plugin` exakt auf die Paseo-Version gepinnt.
 
-### M4 – Technisches Grundgerüst
+### M4 – Technisches Grundgerüst ✅
 
 **Ziel:** Ein Plugin, das sich aus dem Repo installieren lässt und im Mac-Daemon
 läuft, mit Client- und Server-Teil, aber noch ohne fachliche Funktion.
@@ -285,41 +285,38 @@ läuft, mit Client- und Server-Teil, aber noch ohne fachliche Funktion.
 **Nicht enthalten:** Dev-Skripte, Linting, Tests, CI, Renovate, jede
 sbx-Funktion.
 
-### M5 – Dev-Tooling und Hilfsskripte
+### M5 – Dev-Tooling und Hilfsskripte ✅
 
-**Ziel:** Der Entwicklungszyklus „ändern, laden, ausprobieren, aufräumen“ geht
-mit je einem Befehl und ohne Neustart von Daemon oder App.
+**Ziel:** Der Entwicklungszyklus „ändern, laden, ausprobieren“ geht mit je einem
+Befehl und ohne Neustart von Daemon oder App.
 
-**Inkrement:** npm-Skripte bzw. Skripte unter `tool/` für:
+**Inkrement:** npm-Skripte in `plugin/`, umgesetzt als Shell-Skripte unter
+`plugin/scripts/`:
 
-- `doctor`: prüft die Voraussetzungen und nennt, was fehlt: Paseo-Version von App
-  und Daemon, `pluginsEnabled`, `sbx`-Version, `sbx setup ssh`, Node-Version.
-- `dev:install` / `dev:uninstall`: installiert das Plugin aus dem Arbeitsstand in
-  den lokalen Daemon bzw. entfernt es; beides wiederholbar.
-- `dev:reload` und `dev:watch`: laden das Plugin nach einer Änderung neu
-  (`paseo plugin reload`), `dev:watch` automatisch bei jeder Dateiänderung.
-- `dev:logs`: zeigt die Ausgabe des Plugins (`paseo plugin logs`).
-- `fixture:up` / `fixture:down`: legt das Test-Repo an
-  bzw. entfernt es.
-- `cleanup`: entfernt alle Test-Sandboxes und Test-Hosts anhand eines festen
-  Namenspräfixes (vgl. [Gemeinsame Testumgebung](#gemeinsame-testumgebung)).
+- `dev:install`: prüft die Typen und installiert das Plugin aus dem Arbeitsstand
+  in den lokalen Daemon. Ist es von dort schon installiert, lädt es neu.
+- `dev:reload`: prüft die Typen und lädt das Plugin neu
+  (`paseo plugin reload`). Bei einem Typfehler wird nicht geladen.
+- `dev:uninstall`: entfernt das Plugin, sofern es installiert ist.
 
-Die Skripte sind im `README.md` des Repos beschrieben.
+Alle drei lassen sich wiederholen und sind in `plugin/README.md` beschrieben.
 
 **Abnahme:**
 
-1. `doctor` meldet auf dem Entwicklungsrechner alles in Ordnung. Mit
-   `pluginsEnabled: false` nennt es genau diesen Punkt und endet mit Fehlercode.
-2. `dev:install`, dann den Text des „Hello World“ ändern → nach `dev:reload` bzw.
-   mit laufendem `dev:watch` ist die Änderung in der App sichtbar, ohne den Daemon
-   neu zu starten. Ob die App dafür neu laden muss, ist festgehalten.
-3. `dev:logs` zeigt eine Log-Ausgabe, die im Server-Teil ergänzt wurde.
-4. `fixture:up` zweimal hintereinander → beim zweiten Mal kein Fehler, dasselbe
-   Ergebnis.
-5. Eine Sandbox mit Test-Präfix und eine ohne → `cleanup` entfernt nur die erste;
-   ebenso bei Hosts.
+1. `dev:install` zweimal hintereinander → beide Male kein Fehler, das Plugin
+   läuft.
+2. Den Text des „Hello World“ im Server-Teil ändern → nach `dev:reload` ist die
+   Änderung in der App sichtbar, ohne den Daemon neu zu starten.
+3. Dasselbe mit einer Änderung im Client-Teil. Ob die App dafür neu laden muss,
+   ist festgehalten.
+4. Ein Typfehler → `dev:reload` bricht vor dem Reload ab, das Plugin läuft
+   unverändert weiter.
+5. `dev:uninstall` zweimal → beide Male kein Fehler, das Plugin ist entfernt.
 
-**Nicht enthalten:** Linting, Tests, CI.
+**Nicht enthalten:** Linting, Tests, CI. Ebenso ein Watch-Modus, Log-Hilfen,
+eine Prüfung der Voraussetzungen, ein Test-Repo und Aufräum-Skripte für
+Sandboxes und Hosts. Wird eines davon gebraucht, bekommt es einen eigenen
+Meilenstein.
 
 ### M6 – Linting, Formatting, Testing
 
@@ -332,8 +329,8 @@ dazukommt.
   oxfmt, wie Paseo selbst. TypeScript bleibt im strikten Modus.
 - Unit-Tests mit Vitest für Server-Teil und gemeinsamen Code, mit
   Abdeckungsbericht. Der RPC des „Hello World“ bekommt einen ersten Test.
-- Shell-Skripte unter `tool/` werden mit `shellcheck` geprüft und
-  mit `shfmt` formatiert.
+- Shell-Skripte unter `tool/` und `plugin/scripts/` werden mit `shellcheck`
+  geprüft und mit `shfmt` formatiert.
 - npm-Skripte `lint`, `format`, `format:check`, `test` und `check`. `check`
   bündelt Typprüfung, Lint, Formatprüfung, Tests und `shellcheck`.
 

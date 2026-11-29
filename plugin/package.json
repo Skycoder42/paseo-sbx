@@ -21,7 +21,10 @@
     "shared/"
   ],
   "scripts": {
-    "typecheck": "tsc -p tsconfig.client.json && tsc -p tsconfig.server.json"
+    "typecheck": "tsc -p tsconfig.client.json && tsc -p tsconfig.server.json",
+    "dev:install": "scripts/install.sh",
+    "dev:uninstall": "scripts/uninstall.sh",
+    "dev:reload": "scripts/reload.sh"
   },
   "devDependencies": {
     "@getpaseo/plugin": "0.18.1",
