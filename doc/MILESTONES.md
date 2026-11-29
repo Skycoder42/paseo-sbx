@@ -49,7 +49,7 @@ Alle Abnahmen nutzen dieselbe Umgebung, damit Ergebnisse vergleichbar bleiben.
 | M8 ✅ | Renovate für das Plugin | npm-Abhängigkeiten werden per PR aktuell gehalten; Paseo-Versionen von Kit und Plugin ziehen gemeinsam nach. | H5 |
 | **Phase C – SBX-Workspace anlegen** ||||
 | M9 ✅ | Durchstich im Dialog | Die Action „In Sandbox erstellen“ erscheint im Dialog und öffnet ein Modal mit den Dialogwerten. | P1, P4 |
-| M10 | Vorprüfung | Das Modal zeigt „bereit“ oder einen konkreten Abbruchgrund, ohne etwas zu verändern. | S2 |
+| M10 ✅ | Vorprüfung | Das Modal zeigt „bereit“ oder einen konkreten Abbruchgrund, ohne etwas zu verändern. | S2 |
 | M11 | Plan und Freigabe | Das Modal zeigt den Plan von `sbx env plan`; Abbrechen hinterlässt alles wie vorher. | P5, S4 |
 | M12 | Sandbox erstellen | Nach der Bestätigung existiert eine Sandbox mit dem Ziel-Branch, der Haupt-Checkout ist wiederhergestellt. | S2, S4 |
 | M13 | Host einbinden | Der Daemon der neuen Sandbox erscheint automatisch als Host in der App. | P6, H1 |
@@ -472,7 +472,7 @@ dem Mac Befehle ausführen.
 
 **Nicht enthalten:** jede Prüfung oder Änderung am Repository.
 
-### M10 – Vorprüfung
+### M10 – Vorprüfung ✅
 
 **Ziel:** Alle Abbruchgründe erkennen, bevor irgendetwas verändert wird.
 
@@ -484,6 +484,10 @@ den ersten Abbruchgrund im Klartext:
 - Der Ziel-Branch ist nicht in einem anderen Worktree ausgecheckt.
 - Im Ziel-Stand (bestehender Branch bzw. `baseRef` bei neuem Branch) liegt eine
   `sbxenv.yaml` im Root.
+- Nachtrag: Bindet weder diese `sbxenv.yaml` noch `~/.sbxenv.yaml` das Paseo-Kit
+  (`docker.io/skycoder42/sbx-kit-paseo`) ein, zeigt das Modal „bereit“ mit einer
+  Warnung. Das ist kein Abbruch, weil das Kit auch aus einem lokalen Pfad oder einem
+  Fork kommen kann, den die Prüfung nicht erkennt.
 
 **Abnahme:**
 
@@ -494,7 +498,8 @@ den ersten Abbruchgrund im Klartext:
    - sauberer Checkout, neuer Branch → „bereit“,
    - eine geänderte Datei → Abbruch „uncommittete Änderungen“,
    - Branch in einem Worktree ausgecheckt → Abbruch mit Pfad des Worktrees,
-   - Branch ohne `sbxenv.yaml` → Abbruch „keine sbxenv.yaml“.
+   - Branch ohne `sbxenv.yaml` → Abbruch „keine sbxenv.yaml“,
+   - `sbxenv.yaml` ohne Paseo-Kit → „bereit“ mit Warnung „Paseo kit fehlt“.
 3. Nach jedem Fall sind `git status`, aktueller Branch und `git worktree list`
    unverändert.
 
@@ -513,7 +518,8 @@ auf dem Mac ausführen würde.
 - Buttons „Bestätigen“ (in diesem Meilenstein noch ohne Wirkung) und „Abbrechen“.
 - Bei „Abbrechen“, bei einem Fehler von `sbx env plan` und beim Schließen des
   Modals stellt das Plugin den vorherigen Branch wieder her. Ein neu angelegter
-  Branch wird wieder gelöscht.
+  Branch wird wieder gelöscht, ein Fast-Forward des Ziel-Branches (M10) wird
+  zurückgenommen.
 - Festlegung des Namensschemas für Sandboxes (eindeutig pro Workspace).
 
 **Abnahme:**

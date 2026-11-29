@@ -5,6 +5,10 @@ import { Text, View } from "react-native";
 
 export type CalloutTone = "info" | "warning";
 
+const LINE_HEIGHT = 20;
+/** Paseo draws the glyph much smaller than `size`; 48 gives a glyph of about one text line. */
+const ICON_SIZE = 48;
+
 const ICONS: Record<CalloutTone, string> = { info: "Info", warning: "TriangleAlert" };
 
 /** A bordered hint box. The theme has no info color, so `info` uses the accent color. */
@@ -32,14 +36,24 @@ export function Callout({
         borderColor: color,
         backgroundColor: theme.colors.surface1,
       },
-      text: { color: theme.colors.foreground, flexShrink: 1 },
+      // One text line high, so the icon sits on the first line however long the text is.
+      icon: {
+        width: LINE_HEIGHT,
+        height: LINE_HEIGHT,
+        alignItems: "center" as const,
+        justifyContent: "center" as const,
+        overflow: "visible" as const,
+      },
+      text: { color: theme.colors.foreground, lineHeight: LINE_HEIGHT, flexShrink: 1 },
     }),
     [color, theme],
   );
 
   return (
     <View style={styles.box} accessibilityRole="alert">
-      <Icon name={ICONS[tone]} size={16} color={color} />
+      <View style={styles.icon}>
+        <Icon name={ICONS[tone]} size={ICON_SIZE} color={color} />
+      </View>
       <Text style={styles.text}>{children}</Text>
     </View>
   );

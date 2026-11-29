@@ -96,10 +96,14 @@ export class TestRepo {
   }
 }
 
-/** A repo on `main` with one commit that contains `sbxenv.yaml`. */
+/** An sbxenv.yaml that includes the Paseo kit, so the preflight reports no warning. */
+export const SBXENV_WITH_KIT =
+  "agent: shell\nkits:\n  - docker.io/skycoder42/sbx-kit-paseo:0.18.1\n";
+
+/** A repo on `main` with one commit that contains `sbxenv.yaml` with the Paseo kit. */
 export function createRepo(): TestRepo {
   const repo = new TestRepo(tempDir());
   repo.git("init", "--quiet", "--initial-branch=main");
-  repo.commit("initial", { "sbxenv.yaml": "agent: shell\n", "README.md": "test\n" });
+  repo.commit("initial", { "sbxenv.yaml": SBXENV_WITH_KIT, "README.md": "test\n" });
   return repo;
 }

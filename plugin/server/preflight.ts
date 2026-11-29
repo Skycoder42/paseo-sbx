@@ -1,15 +1,19 @@
-import { realpath } from "node:fs/promises";
-import { basename, dirname } from "node:path";
+import { readFile, realpath } from "node:fs/promises";
+import { homedir } from "node:os";
+import { basename, dirname, join } from "node:path";
 import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
 import { execCommand } from "@getpaseo/plugin/server";
-import type { BlockReason, Target, preflightRpc } from "../shared/preflight";
+import type { BlockReason, PreflightWarning, Target, preflightRpc } from "../shared/preflight";
 import { git, parseWorktreeList, tryGit } from "./git";
+import { PASEO_KIT_REPOSITORY, referencesPaseoKit } from "./paseo-kit";
 import { describeFailure, type RunCommand } from "./run-command";
 
 export type PreflightInput = RpcInput<typeof preflightRpc>;
 export type PreflightOutput = RpcOutput<typeof preflightRpc>;
 
 export const SBXENV_FILE = "sbxenv.yaml";
+/** User defaults that `sbx env` merges into the project's sbxenv.yaml. */
+export const USER_SBXENV_FILE = ".sbxenv.yaml";
 
 const HEADS = "refs/heads/";
 const REMOTES = "refs/remotes/";
@@ -70,6 +74,11 @@ async function check(input: PreflightInput, run: RunCommand): Promise<PreflightO
     await ensureNotCheckedOutElsewhere(run, mainCheckout, target.branch);
   }
   await ensureSbxenv(run, mainCheckout, target, targetCommit);
+  const warnings: PreflightWarning[] = [];
+  const kitWarning = await checkPaseoKit(run, mainCheckout, target, targetCommit);
+  if (kitWarning !== null) {
+    warnings.push(kitWarning);
+  }
   const currentBranch = await tryGit(run, mainCheckout, [
     "symbolic-ref",
     "--quiet",
@@ -82,6 +91,7 @@ async function check(input: PreflightInput, run: RunCommand): Promise<PreflightO
     currentBranch: currentBranch === null ? null : currentBranch.trim(),
     target,
     targetCommit,
+    warnings,
   };
 }
 
@@ -273,6 +283,46 @@ async function ensureSbxenv(
         ? `${shortRef(target.startPoint)}, the start of the new branch ${target.branch}`
         : target.branch;
     throw new Blocked("no-sbxenv", `There is no ${SBXENV_FILE} in the root of ${where}.`);
+  }
+}
+
+/**
+ * Warns when neither the target's sbxenv.yaml nor the user defaults in `~/.sbxenv.yaml` include
+ * the Paseo kit. Not a block: the kit may come from a local path or a fork the check cannot see.
+ */
+async function checkPaseoKit(
+  run: RunCommand,
+  cwd: string,
+  target: Target,
+  targetCommit: string,
+): Promise<PreflightWarning | null> {
+  const project = await git(run, cwd, ["show", `${targetCommit}:${SBXENV_FILE}`]);
+  if (referencesPaseoKit(project)) {
+    return null;
+  }
+  const userFile = join(homedir(), USER_SBXENV_FILE);
+  const user = await readOptional(userFile);
+  if (user !== null && referencesPaseoKit(user)) {
+    return null;
+  }
+  return {
+    reason: "no-paseo-kit",
+    message: `The ${SBXENV_FILE} of ${describeTarget(target)} does not include the Paseo kit (${PASEO_KIT_REPOSITORY})${user === null ? "" : `, and neither does ${userFile}`}. Without it, the sandbox has no Paseo daemon and cannot be added as a host.`,
+  };
+}
+
+function describeTarget(target: Target): string {
+  return target.kind === "new"
+    ? `${shortRef(target.startPoint)}, the start of the new branch ${target.branch},`
+    : target.branch;
+}
+
+/** Reads a file, or returns `null` if it is missing or unreadable. Only feeds a warning. */
+async function readOptional(path: string): Promise<string | null> {
+  try {
+    return await readFile(path, "utf8");
+  } catch {
+    return null;
   }
 }
 

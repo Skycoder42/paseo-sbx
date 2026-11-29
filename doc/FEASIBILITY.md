@@ -133,6 +133,29 @@ Darin funktionieren `usePaseo` und `useRpc`. Lang laufende Schritte laufen als
 Subscription des Server-Teils (`defineSubscription`, ohne Timeout,
 `paseo:public-docs/plugins/reference.md:2885-2965`).
 
+**Nachtrag (2026-11-29, M10):** Was der Dialog liefert und wie das Plugin daraus
+den Ziel-Branch ableitet:
+
+- `useNewWorkspace().branch` ist nur gesetzt, wenn die Nutzerin einen **neuen**
+  Branch benennt. Ob der Daemon danach `branch-off` oder `checkout` ausführt
+  (`resolveWorktreeCreationIntent` im Daemon), sieht ein Plugin nicht. Das Plugin
+  leitet den Ziel-Branch deshalb selbst aus `branch` und `baseRef` ab:
+
+  | `branch` | `baseRef` | Ziel |
+  |---|---|---|
+  | gesetzt | Branch-Ref | neuer Branch `branch` ab dem Ref; existiert er schon → Abbruch |
+  | leer | lokaler Branch x | bestehender Branch x |
+  | leer | `<remote>/x`, kein lokales x | neuer Branch x ab `<remote>/x` |
+  | leer | `<remote>/x`, lokales x vorhanden | bestehender Branch x, mit Abgleich |
+  | egal | Change Request | Abbruch, noch nicht unterstützt |
+
+- Abgleich von lokalem x mit `<remote>/x`: gleich → bereit; lokal voraus →
+  bereit mit Warnung, die Sandbox nutzt den lokalen Stand; lokal zurück → bereit
+  mit Hinweis, x wird per Fast-Forward nachgezogen (ab M11); beides → Abbruch.
+- „Sauber“ heißt: keine geänderten, gestagten oder ungetrackten Dateien
+  (`git status --porcelain --untracked-files=normal`). Ignorierte Dateien zählen
+  nicht. Ungetrackte Dateien zählen mit, weil ein Checkout sie still mitnimmt.
+
 **Bewertung:** erledigt (vorher: widerlegt). Das Design ist angepasst.
 
 **Blocker-Potenzial:** niedrig

@@ -32,6 +32,8 @@ else
   package="$work/$(npm --prefix "$plugin_dir" pack --silent --pack-destination "$work")"
 fi
 tar -xzf "$package" -C "$work"
+# Like Paseo's npm acquisition: production dependencies only, no lifecycle scripts.
+npm --prefix "$work/package" install --omit=dev --ignore-scripts --no-audit --no-fund --silent
 
 mkdir -p "$home"
 paseo daemon config set --home "$home" pluginsEnabled true >/dev/null

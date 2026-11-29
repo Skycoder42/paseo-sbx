@@ -68,7 +68,7 @@ function PreflightResult({
       </Text>
     );
   } else {
-    const { mainCheckout, currentBranch, target } = query.data;
+    const { mainCheckout, currentBranch, target, warnings } = query.data;
     pill = READY_PILL;
     body = (
       <>
@@ -79,6 +79,11 @@ function PreflightResult({
         <Row styles={styles} label="Currently on" value={currentBranch ?? "detached HEAD"} />
         <Row styles={styles} label="Target" value={formatTarget(target)} />
         <RemoteCallout theme={theme} target={target} />
+        {warnings.map((warning) => (
+          <Callout key={warning.reason} theme={theme} tone="warning">
+            {warning.message}
+          </Callout>
+        ))}
       </>
     );
   }

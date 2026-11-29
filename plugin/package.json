@@ -30,6 +30,9 @@
     "dev:uninstall": "scripts/uninstall.sh",
     "dev:reload": "scripts/reload.sh"
   },
+  "dependencies": {
+    "yaml": "^2.9.1"
+  },
   "devDependencies": {
     "@getpaseo/plugin": "0.18.1",
     "@tanstack/react-query": "^5.90.11",

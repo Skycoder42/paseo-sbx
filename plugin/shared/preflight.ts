@@ -39,6 +39,15 @@ export const blockReasonSchema = z.enum([
 
 export type BlockReason = z.infer<typeof blockReasonSchema>;
 
+export const warningReasonSchema = z.enum(["no-paseo-kit"]);
+
+export type WarningReason = z.infer<typeof warningReasonSchema>;
+
+/** A problem that does not stop the creation, but that the user should know about. */
+export const warningSchema = z.object({ reason: warningReasonSchema, message: z.string() });
+
+export type PreflightWarning = z.infer<typeof warningSchema>;
+
 export const preflightRpc = defineRpc({
   name: "repo.preflight",
   input: z.object({
@@ -54,6 +63,7 @@ export const preflightRpc = defineRpc({
       currentBranch: z.string().nullable(),
       target: targetSchema,
       targetCommit: z.string(),
+      warnings: z.array(warningSchema),
     }),
     z.object({
       status: z.literal("blocked"),

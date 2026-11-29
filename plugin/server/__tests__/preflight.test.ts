@@ -1,4 +1,4 @@
-import { rmSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type BaseRef, preflightRpc } from "../../shared/preflight";
@@ -10,6 +10,7 @@ import {
   GIT_TEST_ENV,
   removeTempDirs,
   runGit,
+  SBXENV_WITH_KIT,
   type TestRepo,
   tempDir,
 } from "./git-repo";
@@ -59,6 +60,8 @@ beforeEach(() => {
   for (const [key, value] of Object.entries(GIT_TEST_ENV)) {
     vi.stubEnv(key, value);
   }
+  // Keeps the machine's ~/.sbxenv.yaml out of the tests.
+  vi.stubEnv("HOME", tempDir());
   vi.spyOn(console, "log").mockImplementation(() => undefined);
 });
 
@@ -81,6 +84,7 @@ describe("runPreflight: ready", () => {
       currentBranch: "main",
       target: { kind: "existing", branch: "feature", remote: null },
       targetCommit: repo.head("feature"),
+      warnings: [],
     });
   });
 
@@ -241,7 +245,7 @@ describe("runPreflight: remote base", () => {
     repo.git("rm", "--quiet", "sbxenv.yaml");
     repo.commit("drop sbxenv");
     const local = repo.head();
-    repo.commit("restore sbxenv", { "sbxenv.yaml": "agent: shell\n" });
+    repo.commit("restore sbxenv", { "sbxenv.yaml": SBXENV_WITH_KIT });
     setRemote(repo, "origin/feature", repo.head());
     repo.git("checkout", "--quiet", "main");
     repo.git("branch", "--force", "feature", local);
@@ -440,6 +444,74 @@ describe("runPreflight: read-only", () => {
     await preflight(repo.path, baseRef);
 
     expect(repo.snapshot()).toEqual(before);
+  });
+});
+
+describe("runPreflight: Paseo kit", () => {
+  function warningsOf(result: PreflightOutput): unknown {
+    return result.status === "ready" ? result.warnings : result;
+  }
+
+  it("warns when the target's sbxenv.yaml lacks the Paseo kit", async () => {
+    const repo = createRepo();
+    repo.git("checkout", "--quiet", "-b", "nokit");
+    repo.commit("drop kit", { "sbxenv.yaml": "agent: shell\n" });
+    repo.git("checkout", "--quiet", "main");
+
+    const result = await preflight(repo.path, base("nokit"));
+
+    expect(warningsOf(result)).toEqual([
+      {
+        reason: "no-paseo-kit",
+        message: expect.stringContaining(
+          "The sbxenv.yaml of nokit does not include the Paseo kit (docker.io/skycoder42/sbx-kit-paseo).",
+        ),
+      },
+    ]);
+  });
+
+  it("names the start point for a new branch", async () => {
+    const repo = createRepo();
+    repo.commit("drop kit", { "sbxenv.yaml": "agent: shell\n" });
+
+    const result = await preflight(repo.path, base("main"), "fix");
+
+    expect(warningsOf(result)).toEqual([
+      expect.objectContaining({
+        message: expect.stringContaining(
+          "The sbxenv.yaml of main, the start of the new branch fix, does not include",
+        ),
+      }),
+    ]);
+  });
+
+  it("checks the target commit, not the working tree", async () => {
+    const repo = createRepo();
+    repo.git("checkout", "--quiet", "-b", "nokit");
+    repo.commit("drop kit", { "sbxenv.yaml": "agent: shell\n" });
+    repo.git("checkout", "--quiet", "main");
+
+    expect(warningsOf(await preflight(repo.path, base("main")))).toEqual([]);
+    expect(warningsOf(await preflight(repo.path, base("nokit")))).toHaveLength(1);
+  });
+
+  it("accepts the kit from the user defaults in ~/.sbxenv.yaml", async () => {
+    const repo = createRepo();
+    repo.commit("drop kit", { "sbxenv.yaml": "agent: shell\n" });
+    writeFileSync(join(process.env.HOME ?? "", ".sbxenv.yaml"), SBXENV_WITH_KIT);
+
+    expect(warningsOf(await preflight(repo.path, base("main")))).toEqual([]);
+  });
+
+  it("mentions ~/.sbxenv.yaml when it exists without the kit", async () => {
+    const repo = createRepo();
+    repo.commit("drop kit", { "sbxenv.yaml": "agent: shell\n" });
+    const userFile = join(process.env.HOME ?? "", ".sbxenv.yaml");
+    writeFileSync(userFile, "env: {}\n");
+
+    const [warning] = warningsOf(await preflight(repo.path, base("main"))) as { message: string }[];
+
+    expect(warning?.message).toContain(`, and neither does ${userFile}.`);
   });
 });
 
