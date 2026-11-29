@@ -3,7 +3,7 @@
 > Schneidet die Umsetzung von [DESIGN.md](DESIGN.md) in kleine, prüfbare Schritte.
 > Grundlage sind die Ergebnisse der [Machbarkeitsprüfung](FEASIBILITY.md).
 
-Stand: 2026-11-26
+Stand: 2026-11-29
 
 ## Regeln für jeden Meilenstein
 
@@ -44,7 +44,7 @@ Alle Abnahmen nutzen dieselbe Umgebung, damit Ergebnisse vergleichbar bleiben.
 | **Phase B – Plugin-Grundlagen** ||||
 | M4 ✅ | Technisches Grundgerüst | Ein „Hello World“-Plugin lässt sich aus dem Repo installieren und läuft im Mac-Daemon. | P4, P8 |
 | M5 ✅ | Dev-Tooling | Skripte installieren, laden und entfernen das Plugin; eine Änderung ist ohne Daemon-Neustart sichtbar. | – |
-| M6 | Linting, Formatting, Testing | Ein Befehl prüft Typen, Lint, Format und Tests; jeder Verstoß macht ihn rot. | – |
+| M6 ✅ | Linting, Formatting, Testing | Ein Befehl prüft Typen, Lint, Format und Tests; jeder Verstoß macht ihn rot. | – |
 | M7 | CI für das Plugin | GitHub Actions validieren, testen und paketieren das Plugin; das Paket lässt sich installieren. | – |
 | M8 | Renovate für das Plugin | npm-Abhängigkeiten werden per PR aktuell gehalten; Paseo-Versionen von Kit und Plugin ziehen gemeinsam nach. | H5 |
 | **Phase C – SBX-Workspace anlegen** ||||
@@ -318,7 +318,7 @@ eine Prüfung der Voraussetzungen, ein Test-Repo und Aufräum-Skripte für
 Sandboxes und Hosts. Wird eines davon gebraucht, bekommt es einen eigenen
 Meilenstein.
 
-### M6 – Linting, Formatting, Testing
+### M6 – Linting, Formatting, Testing ✅
 
 **Ziel:** Codequalität wird mit einem einzigen Befehl lokal geprüft, bevor CI
 dazukommt.
@@ -356,14 +356,17 @@ installierbares Paket gebaut. Es gibt keinen Release-Ablauf.
 
 - Ein Workflow (z. B. `.github/workflows/plugin.yml`) auf Branches und PRs, nur bei
   Änderungen am Plugin oder an seinen Werkzeugen:
-  - **Validieren und Testen:** `npm ci` und `npm run check` aus M6.
+  - **Validieren und Testen:** `npm ci` und die Prüfungen aus M6, je als
+    eigener Step.
   - **Paketieren:** `npm pack` erzeugt `paseo-sbx-<version>.tgz`, das als
     Workflow-Artefakt hochgeladen wird.
   - **Installationstest:** In der CI wird ein headless Paseo-Daemon in der
     gepinnten Version gestartet (H4), das entpackte Paket mit
     `paseo plugin install` installiert und geprüft, dass `paseo plugin ls` es als
-    aktiv zeigt und `paseo plugin logs` keine Fehler meldet.
-- `actionlint` prüft alle Workflows, auch die des Kits aus M2.
+    aktiv zeigt. Die Logs des Plugins werden ausgegeben. Erst danach wird das
+    Paket hochgeladen. Derselbe Test läuft lokal als `npm run test:install`.
+- `actionlint` prüft in einem eigenen Workflow alle Workflows, auch die des Kits
+  aus M2.
 - Wie in M2: Actions per Commit-SHA gepinnt, minimale Berechtigungen, Versionen
   von Werkzeugen außerhalb der Workflow-Dateien, damit Renovate sie ändern darf.
 

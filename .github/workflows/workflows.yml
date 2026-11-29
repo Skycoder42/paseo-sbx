@@ -1,0 +1,35 @@
+name: Workflows
+
+on:
+  pull_request:
+    paths: &workflow-paths
+      - .github/workflows/**
+      - tool/actionlint/**
+  push:
+    branches:
+      - main
+    paths: *workflow-paths
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: workflows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  actionlint:
+    name: Lint workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install actionlint
+        run: tool/actionlint/install.sh
+      - name: Run actionlint
+        run: actionlint -color

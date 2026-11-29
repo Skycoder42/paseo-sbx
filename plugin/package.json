@@ -25,6 +25,7 @@
     "format:check": "oxfmt --check .",
     "test": "vitest run --coverage",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run test",
+    "test:install": "scripts/install-test.sh",
     "dev:install": "scripts/install.sh",
     "dev:uninstall": "scripts/uninstall.sh",
     "dev:reload": "scripts/reload.sh"
