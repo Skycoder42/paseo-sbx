@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { toolVersionsRpc } from "../../shared/tool-versions";
-import { getToolVersions, type RunCommand, TOOL_TIMEOUT_MS } from "../tool-versions";
+import type { RunCommand } from "../run-command";
+import { getToolVersions, TOOL_TIMEOUT_MS } from "../tool-versions";
 
 const SBX_OUTPUT = "sbx version v0.54.0 4bec4a5ce093466e54b034146965b143d065dc09\n";
 const GIT_OUTPUT = "git version 2.39.5 (Apple Git-154)\n";

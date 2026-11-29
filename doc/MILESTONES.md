@@ -48,7 +48,7 @@ Alle Abnahmen nutzen dieselbe Umgebung, damit Ergebnisse vergleichbar bleiben.
 | M7 ✅ | CI für das Plugin | GitHub Actions validieren, testen und paketieren das Plugin; das Paket lässt sich installieren. | – |
 | M8 ✅ | Renovate für das Plugin | npm-Abhängigkeiten werden per PR aktuell gehalten; Paseo-Versionen von Kit und Plugin ziehen gemeinsam nach. | H5 |
 | **Phase C – SBX-Workspace anlegen** ||||
-| M9 | Durchstich im Dialog | Die Action „In Sandbox erstellen“ erscheint im Dialog und öffnet ein Modal mit den Dialogwerten. | P1, P4 |
+| M9 ✅ | Durchstich im Dialog | Die Action „In Sandbox erstellen“ erscheint im Dialog und öffnet ein Modal mit den Dialogwerten. | P1, P4 |
 | M10 | Vorprüfung | Das Modal zeigt „bereit“ oder einen konkreten Abbruchgrund, ohne etwas zu verändern. | S2 |
 | M11 | Plan und Freigabe | Das Modal zeigt den Plan von `sbx env plan`; Abbrechen hinterlässt alles wie vorher. | P5, S4 |
 | M12 | Sandbox erstellen | Nach der Bestätigung existiert eine Sandbox mit dem Ziel-Branch, der Haupt-Checkout ist wiederhergestellt. | S2, S4 |
@@ -446,7 +446,7 @@ Jeder Meilenstein dieser Phase verlängert den Ablauf aus dem Design
 ([Schritte 1–9](DESIGN.md#ablauf-beim-anlegen-eines-sbx-workspaces)) um ein Stück.
 Das Modal zeigt immer an, bis wohin der Ablauf gekommen ist.
 
-### M9 – Durchstich im Dialog
+### M9 – Durchstich im Dialog ✅
 
 **Ziel:** Das Plugin ist an der richtigen Stelle in der App sichtbar und kann auf
 dem Mac Befehle ausführen.

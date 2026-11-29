@@ -1,10 +1,13 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
+import { runPreflight } from "./server/preflight";
 import { getToolVersions } from "./server/tool-versions";
+import { preflightRpc } from "./shared/preflight";
 import { toolVersionsRpc } from "./shared/tool-versions";
 
 export default function contribute(server: PluginServerContext) {
   console.log(`paseo-sbx server started (node ${process.version})`);
   server.handle(toolVersionsRpc, () => getToolVersions());
+  server.handle(preflightRpc, (input) => runPreflight(input));
   return () => {
     console.log("paseo-sbx server stopped");
   };

@@ -11,7 +11,7 @@ paseo plugin logs paseo-sbx
 paseo plugin remove paseo-sbx
 ```
 
-In the app, open **New workspace**, pick a project and click **SBX**. The modal shows the dialog values and the versions of `sbx` and `git` on the host.
+In the app, open **New workspace**, pick a project and click **SBX**. The modal shows the dialog values, checks the repository on the host without changing it and shows either **Ready** with the target branch or the reason it cannot continue. It also shows the versions of `sbx` and `git` on the host.
 
 ## Development
 

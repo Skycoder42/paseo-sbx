@@ -8,71 +8,52 @@ import {
   useRpc,
 } from "@getpaseo/plugin/client";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useMemo } from "react";
-import { Pressable, Text, View } from "react-native";
+import { type ReactNode, useCallback, useMemo } from "react";
+import { Text, View } from "react-native";
 import { type ToolResult, toolVersionsRpc } from "../shared/tool-versions";
-
-type Styles = ReturnType<typeof createStyles>;
-
-function createStyles(theme: PluginTheme) {
-  return {
-    section: { gap: 4 },
-    heading: { color: theme.colors.foreground, fontWeight: "600" as const },
-    row: { flexDirection: "row" as const, gap: 8 },
-    label: { color: theme.colors.foregroundMuted, minWidth: 80 },
-    value: { color: theme.colors.foreground, flexShrink: 1 },
-    muted: { color: theme.colors.foregroundMuted },
-    error: { color: theme.colors.statusDanger, flexShrink: 1 },
-    button: {
-      alignSelf: "flex-start" as const,
-      paddingVertical: 6,
-      paddingHorizontal: 10,
-      borderRadius: 6,
-      backgroundColor: theme.colors.accent,
-    },
-    buttonText: { color: theme.colors.accentForeground },
-  };
-}
+import { createStyles, Row, SectionHeader, shortRef, type Styles, TextButton } from "./modal-parts";
+import { PreflightSection } from "./preflight-section";
 
 export function SandboxModalContent({ theme }: { theme: PluginTheme }) {
   const newWorkspace = useNewWorkspace();
   const styles = useMemo(() => createStyles(theme), [theme]);
+  const projectRef = useProjectRef(newWorkspace);
 
-  return (
-    <>
-      <View style={styles.section}>
-        <Text style={styles.heading}>New workspace</Text>
-        <Row styles={styles} label="Host" value={newWorkspace.host.label} />
-        <Row styles={styles} label="Project" value={newWorkspace.project?.name ?? "none"} />
-        <RootPathRow styles={styles} newWorkspace={newWorkspace} />
-        <Row styles={styles} label="Base" value={formatBaseRef(newWorkspace.baseRef)} />
-        {newWorkspace.branch === null ? null : (
-          <Row styles={styles} label="New branch" value={newWorkspace.branch} />
-        )}
-      </View>
-      <ToolVersions styles={styles} hostId={newWorkspace.host.id} />
-    </>
+  const render = useCallback(
+    (rootPath: string | null) => (
+      <>
+        <View style={styles.section}>
+          <SectionHeader styles={styles} title="New workspace" />
+          <Row styles={styles} label="Host" value={newWorkspace.host.label} />
+          <Row styles={styles} label="Project" value={newWorkspace.project?.name ?? "none"} />
+          <Row styles={styles} label="Root path" value={rootPath ?? "unknown"} />
+          <Row styles={styles} label="Base" value={formatBaseRef(newWorkspace.baseRef)} />
+          {newWorkspace.branch === null ? null : (
+            <Row styles={styles} label="New branch" value={newWorkspace.branch} />
+          )}
+        </View>
+        <PreflightSection
+          styles={styles}
+          theme={theme}
+          hostId={newWorkspace.host.id}
+          rootPath={rootPath}
+          baseRef={newWorkspace.baseRef}
+          branch={newWorkspace.branch}
+        />
+        <ToolVersions styles={styles} hostId={newWorkspace.host.id} />
+      </>
+    ),
+    [newWorkspace, styles, theme],
+  );
+
+  return projectRef === undefined ? (
+    render(null)
+  ) : (
+    <WithRootPath projectRef={projectRef} render={render} />
   );
 }
 
-function Row({ styles, label, value }: { styles: Styles; label: string; value: string }) {
-  return (
-    <View style={styles.row}>
-      <Text style={styles.label}>{label}</Text>
-      <Text style={styles.value} selectable>
-        {value}
-      </Text>
-    </View>
-  );
-}
-
-function RootPathRow({
-  styles,
-  newWorkspace,
-}: {
-  styles: Styles;
-  newWorkspace: PluginNewWorkspace;
-}) {
+function useProjectRef(newWorkspace: PluginNewWorkspace): ProjectRef | undefined {
   const hostId = newWorkspace.host.id;
   const projectId = newWorkspace.project?.id;
   const query = useMemo(
@@ -82,17 +63,19 @@ function RootPathRow({
     }),
     [hostId, projectId],
   );
-  const [projectRef] = useProjects(query);
-
-  if (projectRef === undefined) {
-    return <Row styles={styles} label="Root path" value="unknown" />;
-  }
-  return <ProjectRootPathRow styles={styles} projectRef={projectRef} />;
+  return useProjects(query)[0];
 }
 
-function ProjectRootPathRow({ styles, projectRef }: { styles: Styles; projectRef: ProjectRef }) {
+/** `useProject` needs a `ProjectRef`, so the lookup lives in a component rendered only with one. */
+function WithRootPath({
+  projectRef,
+  render,
+}: {
+  projectRef: ProjectRef;
+  render: (rootPath: string | null) => ReactNode;
+}) {
   const rootPath = useProject(projectRef, (project) => project.rootPath);
-  return <Row styles={styles} label="Root path" value={rootPath ?? "unknown"} />;
+  return render(rootPath ?? null);
 }
 
 function formatBaseRef(baseRef: PluginNewWorkspace["baseRef"]): string {
@@ -102,7 +85,7 @@ function formatBaseRef(baseRef: PluginNewWorkspace["baseRef"]): string {
   if (baseRef.type === "change-request") {
     return `PR #${baseRef.number}`;
   }
-  return baseRef.name.replace(/^refs\/(?:remotes|heads)\//, "");
+  return shortRef(baseRef.name);
 }
 
 function ToolVersions({ styles, hostId }: { styles: Styles; hostId: string }) {
@@ -123,15 +106,7 @@ function ToolVersions({ styles, hostId }: { styles: Styles; hostId: string }) {
     body = (
       <>
         <Text style={styles.error}>Request failed: {query.error.message}</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Retry"
-          disabled={query.isFetching}
-          onPress={retry}
-          style={styles.button}
-        >
-          <Text style={styles.buttonText}>Retry</Text>
-        </Pressable>
+        <TextButton styles={styles} label="Retry" disabled={query.isFetching} onPress={retry} />
       </>
     );
   } else {
@@ -148,7 +123,7 @@ function ToolVersions({ styles, hostId }: { styles: Styles; hostId: string }) {
 
   return (
     <View style={styles.section}>
-      <Text style={styles.heading}>Tools on the host</Text>
+      <SectionHeader styles={styles} title="Tools on the host" />
       {body}
     </View>
   );

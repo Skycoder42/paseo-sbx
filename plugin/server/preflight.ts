@@ -1,0 +1,304 @@
+import { realpath } from "node:fs/promises";
+import { basename, dirname } from "node:path";
+import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
+import { execCommand } from "@getpaseo/plugin/server";
+import type { BlockReason, Target, preflightRpc } from "../shared/preflight";
+import { git, parseWorktreeList, tryGit } from "./git";
+import { describeFailure, type RunCommand } from "./run-command";
+
+export type PreflightInput = RpcInput<typeof preflightRpc>;
+export type PreflightOutput = RpcOutput<typeof preflightRpc>;
+
+export const SBXENV_FILE = "sbxenv.yaml";
+
+const HEADS = "refs/heads/";
+const REMOTES = "refs/remotes/";
+
+class Blocked extends Error {
+  constructor(
+    readonly reason: BlockReason,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * Checks, without changing anything, whether a sandbox can be created from the project at
+ * `rootPath` for the base and branch chosen in the New workspace dialog. Stops at the first
+ * problem and reports it as `blocked`; never throws.
+ */
+export async function runPreflight(
+  input: PreflightInput,
+  run: RunCommand = execCommand,
+): Promise<PreflightOutput> {
+  let result: PreflightOutput;
+  try {
+    result = await check(input, run);
+  } catch (error) {
+    result =
+      error instanceof Blocked
+        ? { status: "blocked", reason: error.reason, message: error.message }
+        : {
+            status: "blocked",
+            reason: "git-failed",
+            message: describeFailure("git", error).message,
+          };
+  }
+  const outcome = result.status === "ready" ? "ready" : `blocked/${result.reason}`;
+  console.log(`paseo-sbx: repo.preflight ${input.rootPath} -> ${outcome}`);
+  return result;
+}
+
+async function check(input: PreflightInput, run: RunCommand): Promise<PreflightOutput> {
+  const { baseRef } = input;
+  if (baseRef.type === "change-request") {
+    throw new Blocked(
+      "change-request-unsupported",
+      `Pull request #${baseRef.number} as base is not supported yet. Pick a branch as base.`,
+    );
+  }
+  const mainCheckout = await findMainCheckout(run, input.rootPath);
+  await ensureClean(run, mainCheckout);
+  const { target, targetCommit } = await resolveTarget(
+    run,
+    mainCheckout,
+    baseRef.name,
+    input.branch,
+  );
+  if (target.kind === "existing") {
+    await ensureNotCheckedOutElsewhere(run, mainCheckout, target.branch);
+  }
+  await ensureSbxenv(run, mainCheckout, target, targetCommit);
+  const currentBranch = await tryGit(run, mainCheckout, [
+    "symbolic-ref",
+    "--quiet",
+    "--short",
+    "HEAD",
+  ]);
+  return {
+    status: "ready",
+    mainCheckout,
+    currentBranch: currentBranch === null ? null : currentBranch.trim(),
+    target,
+    targetCommit,
+  };
+}
+
+async function findMainCheckout(run: RunCommand, rootPath: string): Promise<string> {
+  const info = await tryGit(
+    run,
+    rootPath,
+    [
+      "rev-parse",
+      "--is-bare-repository",
+      "--path-format=absolute",
+      "--git-dir",
+      "--git-common-dir",
+    ],
+    [128],
+  );
+  if (info === null) {
+    throw new Blocked("not-a-repository", `${rootPath} is not a Git repository.`);
+  }
+  const [bare, gitDir = "", commonDir = ""] = lines(info);
+  if (bare === "true") {
+    throw new Blocked("not-main-checkout", `${rootPath} is a bare repository without a checkout.`);
+  }
+  if ((await canonical(gitDir)) === (await canonical(commonDir))) {
+    return canonical(lines(await git(run, rootPath, ["rev-parse", "--show-toplevel"]))[0] ?? "");
+  }
+  // rootPath is a linked worktree: its main checkout owns the common `.git` directory.
+  const notFound = new Blocked(
+    "not-main-checkout",
+    `${rootPath} is a linked worktree, and its main checkout was not found.`,
+  );
+  if (basename(commonDir) !== ".git") {
+    throw notFound;
+  }
+  const candidate = dirname(commonDir);
+  const main = await tryGit(
+    run,
+    candidate,
+    ["rev-parse", "--is-bare-repository", "--show-toplevel"],
+    [128],
+  );
+  const [mainBare, mainTop] = main === null ? [] : lines(main);
+  if (mainBare !== "false" || mainTop === undefined) {
+    throw notFound;
+  }
+  return canonical(mainTop);
+}
+
+async function ensureClean(run: RunCommand, mainCheckout: string): Promise<void> {
+  const status = lines(
+    await git(run, mainCheckout, ["status", "--porcelain", "--untracked-files=normal"]),
+  );
+  if (status.length === 0) {
+    return;
+  }
+  const shown = status.slice(0, 3).map((line) => line.slice(3));
+  const more = status.length > shown.length ? ", …" : "";
+  const noun = status.length === 1 ? "change" : "changes";
+  throw new Blocked(
+    "dirty",
+    `${mainCheckout} has ${status.length} uncommitted ${noun} (${shown.join(", ")}${more}). Commit or stash them first.`,
+  );
+}
+
+async function resolveTarget(
+  run: RunCommand,
+  mainCheckout: string,
+  baseName: string,
+  branch: string | null,
+): Promise<{ target: Target; targetCommit: string }> {
+  const fullBase = (
+    (await tryGit(run, mainCheckout, [
+      "rev-parse",
+      "--verify",
+      "--quiet",
+      "--symbolic-full-name",
+      baseName,
+    ])) ?? ""
+  ).trim();
+  const isLocal = fullBase.startsWith(HEADS);
+  const isRemote = fullBase.startsWith(REMOTES);
+
+  if (branch !== null) {
+    if (!(isLocal || isRemote)) {
+      throw new Blocked("base-not-found", `The base ${baseName} is not a local or remote branch.`);
+    }
+    await ensureNewBranch(run, mainCheckout, branch);
+    return {
+      target: { kind: "new", branch, startPoint: fullBase },
+      targetCommit: await commitOf(run, mainCheckout, fullBase),
+    };
+  }
+
+  if (isLocal) {
+    const name = fullBase.slice(HEADS.length);
+    return {
+      target: { kind: "existing", branch: name, remote: null },
+      targetCommit: await commitOf(run, mainCheckout, fullBase),
+    };
+  }
+  if (!isRemote) {
+    throw new Blocked("base-not-found", `The base ${baseName} is not a local or remote branch.`);
+  }
+
+  const name = await remoteBranchName(run, mainCheckout, fullBase);
+  const localRef = `${HEADS}${name}`;
+  if (!(await refExists(run, mainCheckout, localRef))) {
+    await ensureValidBranchName(run, mainCheckout, name);
+    return {
+      target: { kind: "new", branch: name, startPoint: fullBase },
+      targetCommit: await commitOf(run, mainCheckout, fullBase),
+    };
+  }
+
+  const counts = await git(run, mainCheckout, [
+    "rev-list",
+    "--left-right",
+    "--count",
+    `${localRef}...${fullBase}`,
+  ]);
+  const [ahead = 0, behind = 0] = counts.trim().split(/\s+/).map(Number);
+  const remoteName = fullBase.slice(REMOTES.length);
+  if (ahead > 0 && behind > 0) {
+    throw new Blocked(
+      "diverged-from-remote",
+      `Local ${name} and ${remoteName} have diverged (${ahead} ahead, ${behind} behind). Merge or rebase first, or pick ${name} as base to use the local state.`,
+    );
+  }
+  return {
+    target: { kind: "existing", branch: name, remote: { ref: fullBase, ahead, behind } },
+    targetCommit: await commitOf(run, mainCheckout, behind > 0 ? fullBase : localRef),
+  };
+}
+
+async function remoteBranchName(run: RunCommand, cwd: string, fullRef: string): Promise<string> {
+  const rest = fullRef.slice(REMOTES.length);
+  // Remote names may contain slashes. Git rejects a remote whose name is a prefix of another,
+  // so at most one remote matches.
+  const remote = lines(await git(run, cwd, ["remote"])).find((name) => rest.startsWith(`${name}/`));
+  return remote === undefined ? rest.slice(rest.indexOf("/") + 1) : rest.slice(remote.length + 1);
+}
+
+async function ensureNewBranch(run: RunCommand, cwd: string, branch: string): Promise<void> {
+  await ensureValidBranchName(run, cwd, branch);
+  if (await refExists(run, cwd, `${HEADS}${branch}`)) {
+    throw new Blocked(
+      "branch-exists",
+      `A branch named ${branch} already exists. Pick another name, or leave the name empty and pick ${branch} as base to continue on it.`,
+    );
+  }
+}
+
+async function ensureValidBranchName(run: RunCommand, cwd: string, branch: string): Promise<void> {
+  if ((await tryGit(run, cwd, ["check-ref-format", "--branch", branch], [128])) === null) {
+    throw new Blocked("invalid-branch-name", `${branch} is not a valid branch name.`);
+  }
+}
+
+async function ensureNotCheckedOutElsewhere(
+  run: RunCommand,
+  mainCheckout: string,
+  branch: string,
+): Promise<void> {
+  const ref = `${HEADS}${branch}`;
+  const worktrees = parseWorktreeList(
+    await git(run, mainCheckout, ["worktree", "list", "--porcelain"]),
+  );
+  const holders = worktrees.filter((worktree) => worktree.branch === ref);
+  const paths = await Promise.all(holders.map((worktree) => canonical(worktree.path)));
+  const other = holders.find((_worktree, index) => paths[index] !== mainCheckout);
+  if (other !== undefined) {
+    throw new Blocked(
+      "checked-out-elsewhere",
+      `${branch} is checked out in the worktree ${other.path}. Remove that worktree or pick another branch.`,
+    );
+  }
+}
+
+async function ensureSbxenv(
+  run: RunCommand,
+  cwd: string,
+  target: Target,
+  targetCommit: string,
+): Promise<void> {
+  const found = await tryGit(run, cwd, ["cat-file", "-e", `${targetCommit}:${SBXENV_FILE}`], [128]);
+  if (found === null) {
+    const where =
+      target.kind === "new"
+        ? `${shortRef(target.startPoint)}, the start of the new branch ${target.branch}`
+        : target.branch;
+    throw new Blocked("no-sbxenv", `There is no ${SBXENV_FILE} in the root of ${where}.`);
+  }
+}
+
+async function refExists(run: RunCommand, cwd: string, ref: string): Promise<boolean> {
+  return (await tryGit(run, cwd, ["show-ref", "--verify", "--quiet", ref])) !== null;
+}
+
+async function commitOf(run: RunCommand, cwd: string, ref: string): Promise<string> {
+  return (await git(run, cwd, ["rev-parse", "--verify", `${ref}^{commit}`])).trim();
+}
+
+function shortRef(ref: string): string {
+  return ref.replace(/^refs\/(?:heads|remotes)\//, "");
+}
+
+function lines(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trimEnd())
+    .filter((line) => line.length > 0);
+}
+
+async function canonical(path: string): Promise<string> {
+  try {
+    return await realpath(path);
+  } catch {
+    return path;
+  }
+}
