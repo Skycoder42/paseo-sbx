@@ -1,17 +1,15 @@
 name: Sandbox kits
 
-# Only kit related changes trigger the workflow.
 on:
-  pull_request:
-    paths: &kit-paths
+  push:
+    branches:
+      - main
+    paths:
       - sbx-kit/**
       - tool/sbx/**
       - tool/bats/**
       - .github/workflows/sbx-kits.yml
-  push:
-    branches:
-      - main
-    paths: *kit-paths
+  workflow_call:
   workflow_dispatch:
 
 permissions: {}
@@ -122,27 +120,12 @@ jobs:
           fi
           bats --timing --print-output-on-failure "$TEST_DIR"
 
-  renovate-finish:
-    name: Finish Renovate PR
-    needs:
-      - validate
-      - test
-    # always(): a failed validation must still be reported on the PR
-    if: always() && github.event_name == 'pull_request'
-    permissions:
-      contents: write
-      pull-requests: write
-      actions: write
-    uses: Skycoder42/dart_test_tools/.github/workflows/renovate-finish.yml@0f3333728cec280b2a61e27b92e9fe70fc1bdac5 # v8.2.4
-    with:
-      needs: ${{ toJSON(needs) }}
-
   publish:
     name: Publish kit
     needs:
       - validate
       - test
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     environment: docker-hub

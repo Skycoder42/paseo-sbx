@@ -1,14 +1,13 @@
 name: Paseo plugin
 
 on:
-  pull_request:
-    paths: &plugin-paths
-      - plugin/**
-      - .github/workflows/plugin.yml
   push:
     branches:
       - main
-    paths: *plugin-paths
+    paths:
+      - plugin/**
+      - .github/workflows/plugin.yml
+  workflow_call:
   workflow_dispatch:
 
 permissions: {}

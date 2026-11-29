@@ -1,0 +1,86 @@
+name: PR
+
+on:
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: pr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  select:
+    name: Select checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      workflows: ${{ steps.select.outputs.workflows }}
+    steps:
+      - id: select
+        name: Select checks by branch
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          all="sbx-kits.yml plugin.yml workflows.yml"
+          case "$HEAD_REF" in
+            renovate/sbx | renovate/sbx-frontends) workflows="sbx-kits.yml" ;;
+            renovate/plugin) workflows="plugin.yml" ;;
+            renovate/workflows) workflows="workflows.yml" ;;
+            renovate/paseo) workflows="sbx-kits.yml plugin.yml" ;;
+            renovate/node | renovate/lock-file-maintenance) workflows="$all" ;;
+            renovate/*)
+              echo "::error::No checks assigned to $HEAD_REF, add the branch to pr.yml"
+              exit 1
+              ;;
+            *) workflows="$all" ;;
+          esac
+          {
+            echo "workflows<<EOF"
+            tr ' ' '\n' <<< "$workflows"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+  sbx:
+    name: Sandbox kits
+    needs: select
+    if: contains(needs.select.outputs.workflows, 'sbx-kits.yml')
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/sbx-kits.yml
+
+  plugin:
+    name: Paseo plugin
+    needs: select
+    if: contains(needs.select.outputs.workflows, 'plugin.yml')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/plugin.yml
+
+  workflows:
+    name: Workflows
+    needs: select
+    if: contains(needs.select.outputs.workflows, 'workflows.yml')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/workflows.yml
+
+  renovate-finish:
+    name: Finish Renovate PR
+    needs:
+      - select
+      - sbx
+      - plugin
+      - workflows
+    if: always() && startsWith(github.head_ref, 'renovate/')
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    uses: Skycoder42/dart_test_tools/.github/workflows/renovate-finish.yml@0f3333728cec280b2a61e27b92e9fe70fc1bdac5 # v8.2.4
+    with:
+      needs: ${{ toJSON(needs) }}
+      dispatchWorkflow: ${{ needs.select.outputs.workflows }}

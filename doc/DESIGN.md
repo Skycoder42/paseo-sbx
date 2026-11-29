@@ -129,14 +129,13 @@ Nicht-Ziele einzelner Features mit der Einstufung „Nicht-Ziel“.
 - **Ein mitgeliefertes Kit ist Pflichtbestandteil der sbx-env.** Liefert das Projekt
   ein Kit, muss die sbx-env eines Workspaces es einbinden, damit das Zusammenspiel
   funktioniert. Eine sbx-env ohne dieses Kit wird dann nicht unterstützt.
-- **Renovate-Gruppen sind disjunkt bezüglich der Workflows, die sie auslösen.**
-  Ein Renovate-PR wird automatisch gemergt, sobald der Workflow grün ist, den er
-  auslöst. Jeder Workflow mit eigener CI (heute „Sandbox kits“, später die CI des
-  Plugins) bringt dafür seinen eigenen Merge-Job mit. Berührt ein PR die Pfade
-  mehrerer solcher Workflows, laufen alle, und der zuerst fertige mergt, ohne
-  auf die anderen zu warten. Deshalb muss jede Renovate-Gruppe so geschnitten
-  sein, dass ihre Dateien genau einen Workflow mit Merge-Job auslösen. Updates,
-  die keinen solchen Workflow auslösen, werden von Hand gemergt.
+- **Alle PRs laufen über `pr.yml`.** Es ist der einzige Workflow auf
+  `pull_request`. Er ruft die CI von Kit, Plugin und Workflows als aufrufbare
+  Workflows auf und wählt sie am Namen des Renovate-Branches aus. Alle anderen
+  PRs prüfen alle drei. Ein `renovate/*`-Branch ohne Eintrag in `pr.yml` lässt
+  die Auswahl scheitern. Als einziger Job mergt `pr.yml` Renovate-PRs, sobald
+  alle aufgerufenen Prüfungen grün sind, und startet sie danach auf `main`. Eine
+  neue Renovate-Gruppe braucht deshalb immer auch einen Eintrag in `pr.yml`.
 
 ## Grobes Zielbild
 

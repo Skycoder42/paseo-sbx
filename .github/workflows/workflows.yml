@@ -1,14 +1,15 @@
 name: Workflows
 
 on:
-  pull_request:
-    paths: &workflow-paths
-      - .github/workflows/**
-      - tool/actionlint/**
   push:
     branches:
       - main
-    paths: *workflow-paths
+    paths:
+      - .github/workflows/**
+      - tool/actionlint/**
+      - tool/renovate/**
+      - renovate.json
+  workflow_call:
   workflow_dispatch:
 
 permissions: {}
@@ -33,3 +34,28 @@ jobs:
         run: tool/actionlint/install.sh
       - name: Run actionlint
         run: actionlint -color
+
+  renovate:
+    name: Validate Renovate config
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: tool/renovate
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: tool/renovate/package.json
+          cache: npm
+          cache-dependency-path: tool/renovate/package-lock.json
+      - name: Install Renovate
+        run: npm ci --omit=dev --no-audit --no-fund
+      - name: Validate renovate.json
+        run: npm run validate

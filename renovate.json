@@ -57,16 +57,36 @@
       ],
       "datasourceTemplate": "github-tags",
       "versioningTemplate": "semver"
+    },
+    {
+      "description": "Minimum Paseo version of the plugin, follows the Paseo version it is built against",
+      "customType": "regex",
+      "managerFilePatterns": ["/^plugin/paseo-plugin\\.json$/"],
+      "matchStrings": ["\"paseo\":\\s*\">=(?<currentValue>\\d+\\.\\d+\\.\\d+)\""],
+      "depNameTemplate": "@getpaseo/plugin",
+      "datasourceTemplate": "npm",
+      "versioningTemplate": "semver"
+    },
+    {
+      "description": "actionlint used to lint the workflows",
+      "customType": "regex",
+      "managerFilePatterns": ["/^tool/actionlint/install\\.sh$/"],
+      "matchStrings": [
+        "ACTIONLINT_TAG=(?<currentValue>\\S+)\\s*\\nACTIONLINT_SHA256=(?<currentDigest>[0-9a-f]{64})"
+      ],
+      "depNameTemplate": "rhysd/actionlint",
+      "datasourceTemplate": "github-release-attachments",
+      "versioningTemplate": "semver"
     }
   ],
   "packageRules": [
     {
-      "description": "Paseo updates right away: the Paseo app and the daemon update themselves immediately, the kit must follow",
-      "matchDepNames": ["@getpaseo/cli"],
+      "description": "Paseo updates right away: the Paseo app and the daemon update themselves immediately, kit and plugin must follow",
+      "matchDepNames": ["@getpaseo/cli", "@getpaseo/plugin"],
       "minimumReleaseAge": null
     },
     {
-      "description": "Everything of the sbx kits in its own PR",
+      "description": "Everything of the sbx kits in its own PR, checked by sbx in pr.yml",
       "matchFileNames": ["sbx-kit/src/**", "tool/sbx/**", "tool/bats/**"],
       "groupName": "sbx kits",
       "groupSlug": "sbx",
@@ -74,24 +94,38 @@
       "prTitleStrict": true
     },
     {
-      "description": "The Node base image only moves to even (LTS) majors",
-      "matchDatasources": ["docker"],
-      "matchDepNames": ["docker.io/library/node"],
-      "allowedVersions": "/^\\d*[02468]\\./"
-    },
-    {
-      "description": "New Node majors of the base image may break Paseo",
-      "matchDatasources": ["docker"],
-      "matchDepNames": ["docker.io/library/node"],
-      "matchUpdateTypes": ["major"],
-      "dependencyDashboardApproval": true,
-      "groupName": "sbx kit node",
-      "groupSlug": "sbx-node",
-      "group": { "branchTopic": "sbx-node" },
+      "description": "Everything of the Paseo plugin in its own PR, checked by plugin in pr.yml",
+      "matchFileNames": ["plugin/**"],
+      "groupName": "paseo plugin",
+      "groupSlug": "plugin",
+      "group": { "branchTopic": "plugin" },
       "prTitleStrict": true
     },
     {
-      "description": "New frontend versions may need a migration",
+      "description": "Workflow tools and Renovate itself, checked by workflows in pr.yml",
+      "matchFileNames": ["tool/actionlint/**", "tool/renovate/**"],
+      "groupName": "workflows",
+      "groupSlug": "workflows",
+      "group": { "branchTopic": "workflows" },
+      "prTitleStrict": true
+    },
+    {
+      "description": "Node only moves to even (LTS) majors",
+      "matchDepNames": ["docker.io/library/node", "node", "@types/node"],
+      "allowedVersions": "/^v?\\d*[02468]\\./"
+    },
+    {
+      "description": "New Node majors may break Paseo or the plugin, checked by all of pr.yml",
+      "matchDepNames": ["docker.io/library/node", "node", "@types/node"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true,
+      "groupName": "node",
+      "groupSlug": "node",
+      "group": { "branchTopic": "node" },
+      "prTitleStrict": true
+    },
+    {
+      "description": "New frontend versions may need a migration, checked by sbx in pr.yml",
       "matchDatasources": ["docker"],
       "matchDepNames": ["docker/sandbox-kit", "docker/dockerfile"],
       "matchUpdateTypes": ["major", "minor", "patch"],
@@ -102,23 +136,41 @@
       "prTitleStrict": true
     },
     {
-      "description": "Renovate itself and its Node",
-      "matchFileNames": ["tool/renovate/**"],
-      "groupName": "renovate",
-      "groupSlug": "renovate",
-      "group": { "branchTopic": "renovate" },
+      "description": "A new Paseo release moves kit, plugin and the peer dependencies Paseo provides together, checked by sbx and plugin in pr.yml",
+      "matchDepNames": [
+        "@getpaseo/cli",
+        "@getpaseo/plugin",
+        "react",
+        "react-native",
+        "@types/react",
+        "zod",
+        "@tanstack/react-query"
+      ],
+      "groupName": "paseo",
+      "groupSlug": "paseo",
+      "group": { "branchTopic": "paseo" },
       "prTitleStrict": true
     },
     {
-      "description": "Node of the Renovate workflow only moves to even (LTS) majors",
-      "matchManagers": ["npm"],
-      "matchDepTypes": ["engines"],
-      "allowedVersions": "/^v?\\d*[02468]\\./"
+      "description": "Peer dependencies only move within the peer ranges of @getpaseo/plugin, larger steps by hand with a new Paseo release",
+      "matchDepNames": ["react", "@types/react", "zod", "@tanstack/react-query"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
     },
     {
-      "description": "The Paseo plugin gets no updates until M8, it has no CI before M7",
-      "matchFileNames": ["plugin/**"],
+      "description": "react-native minors are breaking (0.x) and outside the peer range of @getpaseo/plugin",
+      "matchDepNames": ["react-native"],
+      "matchUpdateTypes": ["major", "minor"],
       "enabled": false
+    },
+    {
+      "description": "Lock file maintenance of all package files in one PR, checked by all of pr.yml",
+      "matchUpdateTypes": ["lockFileMaintenance"],
+      "groupName": "lock file maintenance",
+      "groupSlug": "lock-file-maintenance",
+      "group": { "branchTopic": "lock-file-maintenance" },
+      "prTitleStrict": true
     }
-  ]
+  ],
+  "lockFileMaintenance": { "enabled": true }
 }

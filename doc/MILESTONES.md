@@ -45,7 +45,7 @@ Alle Abnahmen nutzen dieselbe Umgebung, damit Ergebnisse vergleichbar bleiben.
 | M4 ✅ | Technisches Grundgerüst | Ein „Hello World“-Plugin lässt sich aus dem Repo installieren und läuft im Mac-Daemon. | P4, P8 |
 | M5 ✅ | Dev-Tooling | Skripte installieren, laden und entfernen das Plugin; eine Änderung ist ohne Daemon-Neustart sichtbar. | – |
 | M6 ✅ | Linting, Formatting, Testing | Ein Befehl prüft Typen, Lint, Format und Tests; jeder Verstoß macht ihn rot. | – |
-| M7 | CI für das Plugin | GitHub Actions validieren, testen und paketieren das Plugin; das Paket lässt sich installieren. | – |
+| M7 ✅ | CI für das Plugin | GitHub Actions validieren, testen und paketieren das Plugin; das Paket lässt sich installieren. | – |
 | M8 | Renovate für das Plugin | npm-Abhängigkeiten werden per PR aktuell gehalten; Paseo-Versionen von Kit und Plugin ziehen gemeinsam nach. | H5 |
 | **Phase C – SBX-Workspace anlegen** ||||
 | M9 | Durchstich im Dialog | Die Action „In Sandbox erstellen“ erscheint im Dialog und öffnet ein Modal mit den Dialogwerten. | P1, P4 |
@@ -220,6 +220,7 @@ auseinanderlaufen (H5).
   der ausgelösten Workflows (siehe Rahmenbedingungen im Design). PRs, die keinen
   Workflow mit Merge-Job auslösen (z. B. Renovate selbst), werden von Hand
   gemergt.
+  Seit M8 übernimmt das `pr.yml` für alle Gruppen.
 
 **Abnahme:**
 
@@ -347,7 +348,7 @@ Ob und wie der Client-Teil getestet wird, wird entschieden, sobald er Logik
 bekommt. Shell-Skripte unter `tool/` und `plugin/scripts/` werden nicht geprüft,
 sie sind selbst Entwicklungswerkzeuge.
 
-### M7 – CI für das Plugin
+### M7 – CI für das Plugin ✅
 
 **Ziel:** Jede Änderung am Plugin wird in GitHub Actions geprüft und als
 installierbares Paket gebaut. Es gibt keinen Release-Ablauf.
@@ -381,7 +382,8 @@ installierbares Paket gebaut. Es gibt keinen Release-Ablauf.
 4. Ein Paket, dem eine benötigte Datei fehlt (z. B. aus `files` entfernt) → der
    Installationstest ist rot.
 5. Ein Workflow mit Syntaxfehler → `actionlint` ist rot.
-6. PR, der nur das Kit ändert → der Plugin-Workflow läuft nicht.
+6. PR, der nur das Kit ändert → der Plugin-Workflow läuft nicht. Seit M8 gilt
+   das nur noch für `push` auf `main`, PRs laufen über `pr.yml`.
 
 **Nicht enthalten:** Release, Versionierung, Veröffentlichung des Pakets,
 Branch-Schutzregeln.
@@ -391,41 +393,50 @@ Branch-Schutzregeln.
 **Ziel:** Die Abhängigkeiten des Plugins bleiben aktuell, und die Paseo-Version
 bewegt sich in Kit und Plugin immer gemeinsam (H5).
 
-**Inkrement:** Erweiterung der `renovate.json` aus M3:
+**Inkrement:**
 
-- Manager `npm` für `plugin/` (und Werkzeuge mit `package.json`).
-- Eine gemeinsame PR-Gruppe „Paseo“ für:
-  - die Paseo-Version im Kit (aus M3),
-  - `@getpaseo/plugin` im Plugin,
-  - `requirements.paseo` im Manifest (Custom-Manager `regex`).
-
-  **Offen:** Diese Gruppe berührt Kit und Plugin und löst damit zwei Workflows
-  mit eigenem Merge-Job aus. Das verletzt die Disjunktheit der Renovate-Gruppen
-  (Rahmenbedingungen im Design). M8 muss klären, wie diese PRs gemergt werden,
-  z. B. von Hand oder durch einen gemeinsamen Merge-Job, der auf beide Workflows
-  wartet.
-- Abhängigkeiten, die die Laufzeitumgebung von Paseo nachbilden (z. B. `react`,
-  `react-native`), werden nicht eigenständig angehoben. Sie folgen der
-  Paseo-Version und werden mit ihr von Hand angepasst.
-- Übrige Abhängigkeiten in einer Sammel-PR, `minimumReleaseAge` wie in M3,
-  Node-Majors nur nach Freigabe im Dependency Dashboard.
-- Die in M7 außerhalb der Workflows gepinnten Werkzeuge (z. B. `actionlint`)
-  bekommen eigene Custom-Manager.
+- Erweiterung der `renovate.json` aus M3 um diese Gruppen:
+  - `paseo`: Paseo-Version im Kit, `@getpaseo/plugin`, `requirements.paseo` im
+    Manifest (Custom-Manager `regex`) und die Peer-Abhängigkeiten, die Paseo zur
+    Laufzeit stellt (`react`, `react-native`, `@types/react`, `zod`,
+    `@tanstack/react-query`). Die Peer-Abhängigkeiten bewegen sich nur innerhalb
+    der Peer-Bereiche von `@getpaseo/plugin`, größere Sprünge von Hand.
+  - `sbx`: wie in M3, auch Node-Minors des Basis-Images.
+  - `plugin`: alle übrigen Abhängigkeiten des Plugins, auch Node-Minors.
+  - `workflows`: `actionlint` (Custom-Manager) und Renovate selbst.
+  - `node`: Node-Majors in Kit und Plugin, nur nach Freigabe im Dependency
+    Dashboard.
+  - Lockfile-Pflege für alle Lockfiles in einer PR.
+- `minimumReleaseAge` wie in M3, außer für die Paseo-Pakete.
+- Ein neuer Workflow `pr.yml` ist der einzige Einstieg für PRs. Er ruft die CI
+  von Kit, Plugin und Workflows (`workflow_call`) passend zum Renovate-Branch
+  auf, alle anderen PRs prüfen alle drei. Er mergt Renovate-PRs, sobald alle
+  aufgerufenen Prüfungen grün sind, und startet sie danach auf `main`. Ein
+  unbekannter `renovate/*`-Branch lässt ihn scheitern.
+- Die drei Workflows verlieren ihren PR-Trigger und den Merge-Job.
+  `workflows.yml` prüft zusätzlich `renovate.json`.
 
 **Abnahme:**
 
-1. `renovate-config-validator` ist grün.
-2. Das Dependency Dashboard listet die npm-Abhängigkeiten des Plugins, aber keine
-   eigenständigen Updates für `react` und `react-native`.
+1. `renovate-config-validator` und `actionlint` sind grün.
+2. Das Dependency Dashboard listet die Gruppen, darunter die npm-Abhängigkeiten
+   des Plugins und `actionlint`.
 3. Eine bewusst veraltete Dev-Abhängigkeit (z. B. oxlint eine Minor-Version
-   zurück) → Renovate öffnet eine PR, die CI aus M7 läuft darauf und ist grün.
-4. Kit und Plugin bewusst eine Paseo-Version zurücksetzen → Renovate öffnet
-   **eine** PR, die Paseo-Version im Kit, `@getpaseo/plugin` und
-   `requirements.paseo` gemeinsam anhebt. Darauf laufen die Kit-Validierung (M2)
-   und die Plugin-CI (M7).
+   zurück) → PR auf `renovate/plugin`, nur die Plugin-CI läuft, die PR wird
+   gemergt.
+4. Kit und Plugin bewusst eine Paseo-Version zurücksetzen → **eine** PR, die
+   Paseo-Version im Kit, `@getpaseo/plugin` und `requirements.paseo` gemeinsam
+   anhebt. Darauf laufen die Kit-Validierung (M2) und die Plugin-CI (M7), danach
+   wird sie gemergt.
+5. Ein roter Test auf einer Renovate-PR → die PR bleibt offen, der Owner bekommt
+   einen Kommentar.
+6. Eigene PRs und Dependabot-PRs → alle drei Prüfungen laufen, kein
+   automatischer Merge.
+7. Ein Renovate-Branch ohne Eintrag in `pr.yml` → `pr.yml` ist rot.
 
-**Nicht enthalten:** automatisches Mergen, automatische Anpassung von `react`
-und `react-native`.
+**Nicht enthalten:** automatische Anpassung der Peer-Abhängigkeiten an die
+Versionen der App, Branch-Schutzregeln, automatischer Merge von
+Dependabot-PRs.
 
 ---
 
