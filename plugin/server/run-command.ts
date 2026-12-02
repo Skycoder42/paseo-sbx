@@ -1,7 +1,7 @@
 export type RunCommand = (
   command: string,
   args: string[],
-  options: { timeout: number },
+  options: { timeout: number; cwd?: string },
 ) => Promise<{ stdout: string; stderr: string }>;
 
 export const COMMAND_TIMEOUT_MS = 10_000;
@@ -31,7 +31,12 @@ export function exitCode(error: unknown): number | undefined {
   return typeof failure.code === "number" ? failure.code : undefined;
 }
 
-export function describeFailure(tool: string, error: unknown): CommandFailure {
+/** `timeoutMs` must be the timeout the command ran with; it only feeds the message. */
+export function describeFailure(
+  tool: string,
+  error: unknown,
+  timeoutMs = COMMAND_TIMEOUT_MS,
+): CommandFailure {
   const failure: ExecFailure = typeof error === "object" && error !== null ? error : {};
   if (failure.code === "ENOENT") {
     return {
@@ -42,7 +47,7 @@ export function describeFailure(tool: string, error: unknown): CommandFailure {
   if (failure.killed === true || typeof failure.signal === "string") {
     return {
       status: "error",
-      message: `${tool} did not answer within ${COMMAND_TIMEOUT_MS / 1000} s`,
+      message: `${tool} did not answer within ${timeoutMs / 1000} s`,
     };
   }
   const detail =

@@ -4,6 +4,7 @@ import { basename, dirname, join } from "node:path";
 import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
 import { execCommand } from "@getpaseo/plugin/server";
 import type { BlockReason, PreflightWarning, Target, preflightRpc } from "../shared/preflight";
+import { preflightFingerprint } from "./fingerprint";
 import { git, parseWorktreeList, tryGit } from "./git";
 import { PASEO_KIT_REPOSITORY, referencesPaseoKit } from "./paseo-kit";
 import { canonical } from "./paths";
@@ -97,14 +98,14 @@ async function check(
     "--short",
     "HEAD",
   ]);
-  return {
-    status: "ready",
+  const state = {
     mainCheckout,
     currentBranch: currentBranch === null ? null : currentBranch.trim(),
     target,
     targetCommit,
     warnings,
   };
+  return { status: "ready", ...state, fingerprint: preflightFingerprint(input, state) };
 }
 
 async function findMainCheckout(run: RunCommand, rootPath: string): Promise<string> {

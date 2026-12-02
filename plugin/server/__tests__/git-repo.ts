@@ -107,3 +107,18 @@ export function createRepo(): TestRepo {
   repo.commit("initial", { "sbxenv.yaml": SBXENV_WITH_KIT, "README.md": "test\n" });
   return repo;
 }
+/** Creates `count` commits on `branch` without leaving `main`; returns the last one. */
+export function commitsOn(repo: TestRepo, branch: string, count: number, prefix = branch): string {
+  repo.git("checkout", "--quiet", branch);
+  for (let i = 1; i <= count; i++) {
+    repo.commit(`${prefix} ${i}`, { [`${prefix}-${i}.txt`]: `${i}\n` });
+  }
+  const head = repo.head();
+  repo.git("checkout", "--quiet", "main");
+  return head;
+}
+
+/** Sets `refs/remotes/<remote>/<branch>` to `commit`, as a fetch would. */
+export function setRemote(repo: TestRepo, remoteBranch: string, commit: string): void {
+  repo.git("update-ref", `refs/remotes/${remoteBranch}`, commit);
+}

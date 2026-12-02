@@ -69,6 +69,11 @@ export const preflightRpc = defineRpc({
       target: targetSchema,
       targetCommit: z.string(),
       warnings: z.array(warningSchema),
+      /**
+       * Identifies the state above. `sandbox.checkout` takes it back and only proceeds while a
+       * fresh preflight still yields the same value.
+       */
+      fingerprint: z.string(),
     }),
     z.object({
       status: z.literal("blocked"),

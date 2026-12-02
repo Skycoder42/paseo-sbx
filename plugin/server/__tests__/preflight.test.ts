@@ -2,16 +2,19 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type BaseRef, preflightRpc } from "../../shared/preflight";
+import { preflightFingerprint } from "../fingerprint";
 import { parseWorktreeList } from "../git";
 import { type PreflightOutput, runPreflight } from "../preflight";
 import type { RunCommand } from "../run-command";
 import type { ListWorkspaces, WorkspaceEntry } from "../workspaces";
 import {
+  commitsOn,
   createRepo,
   GIT_TEST_ENV,
   removeTempDirs,
   runGit,
   SBXENV_WITH_KIT,
+  setRemote,
   type TestRepo,
   tempDir,
 } from "./git-repo";
@@ -60,22 +63,6 @@ function expectBlocked(result: PreflightOutput, reason: string): string {
   return result.status === "blocked" ? result.message : "";
 }
 
-/** Creates `count` commits on `branch` without leaving `main`; returns the last one. */
-function commitsOn(repo: TestRepo, branch: string, count: number, prefix = branch): string {
-  repo.git("checkout", "--quiet", branch);
-  for (let i = 1; i <= count; i++) {
-    repo.commit(`${prefix} ${i}`, { [`${prefix}-${i}.txt`]: `${i}\n` });
-  }
-  const head = repo.head();
-  repo.git("checkout", "--quiet", "main");
-  return head;
-}
-
-/** Sets `refs/remotes/<remote>/<branch>` to `commit`, as a fetch would. */
-function setRemote(repo: TestRepo, remoteBranch: string, commit: string): void {
-  repo.git("update-ref", `refs/remotes/${remoteBranch}`, commit);
-}
-
 beforeEach(() => {
   for (const [key, value] of Object.entries(GIT_TEST_ENV)) {
     vi.stubEnv(key, value);
@@ -105,7 +92,26 @@ describe("runPreflight: ready", () => {
       target: { kind: "existing", branch: "feature", remote: null },
       targetCommit: repo.head("feature"),
       warnings: [],
+      fingerprint: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
+  });
+
+  it("carries the fingerprint of its input and the state it found", async () => {
+    const repo = createRepo();
+    repo.git("branch", "feature");
+    const input = {
+      projectId: PROJECT_ID,
+      rootPath: repo.path,
+      baseRef: base("refs/heads/feature"),
+      branch: null,
+    };
+
+    const result = await runPreflight(input, noWorkspaces);
+
+    if (result.status !== "ready") {
+      throw new Error(`expected ready, got ${result.reason}`);
+    }
+    expect(result.fingerprint).toBe(preflightFingerprint(input, result));
   });
 
   it("targets a new branch from the base when a name is set", async () => {

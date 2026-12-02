@@ -14,6 +14,15 @@ export async function git(run: RunCommand, cwd: string, args: string[]): Promise
 }
 
 /**
+ * Runs a git command that changes the repository, such as `switch`. Unlike `git`, without
+ * `--no-optional-locks`: writing commands must take their locks.
+ */
+export async function gitWrite(run: RunCommand, cwd: string, args: string[]): Promise<string> {
+  const { stdout } = await run("git", ["-C", cwd, ...args], { timeout: GIT_TIMEOUT_MS });
+  return stdout;
+}
+
+/**
  * Like `git`, but returns `null` when git exits with one of `notFoundCodes`, which is how
  * commands such as `rev-parse --verify --quiet` or `cat-file -e` report a missing object.
  */
