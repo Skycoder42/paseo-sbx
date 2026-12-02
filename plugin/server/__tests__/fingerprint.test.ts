@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planFingerprint, preflightFingerprint, type FingerprintState } from "../fingerprint";
+import { preflightFingerprint, type FingerprintState } from "../fingerprint";
 import type { PreflightInput } from "../preflight";
 
 const INPUT: PreflightInput = {
@@ -119,22 +119,5 @@ describe("preflightFingerprint", () => {
     const result = { status: "ready" as const, fingerprint: "old", ...STATE };
 
     expect(preflightFingerprint(INPUT, result)).toBe(BASE);
-  });
-});
-
-describe("planFingerprint", () => {
-  const OUTPUT = "SANDBOX\n  + x\n\n2 to add · 0 to change · 0 to destroy · 1 to run\n";
-
-  it("is a SHA-256 in hex", () => {
-    expect(planFingerprint(OUTPUT)).toMatch(/^[0-9a-f]{64}$/);
-  });
-
-  it("is the same for the same output", () => {
-    expect(planFingerprint(OUTPUT)).toBe(planFingerprint(`${OUTPUT}`));
-  });
-
-  it("changes with any change of the output", () => {
-    expect(planFingerprint(OUTPUT.replace("+ x", "+ y"))).not.toBe(planFingerprint(OUTPUT));
-    expect(planFingerprint(`${OUTPUT} `)).not.toBe(planFingerprint(OUTPUT));
   });
 });

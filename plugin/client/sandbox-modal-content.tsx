@@ -12,13 +12,13 @@ import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import type { CheckoutInput } from "../shared/sandbox";
 import { type ToolResult, toolVersionsRpc } from "../shared/tool-versions";
+import { CheckoutSection, CloseButton } from "./checkout-section";
 import { createStyles, Row, SectionHeader, shortRef, type Styles, TextButton } from "./modal-parts";
-import { ConfirmButtons, PlanSection } from "./plan-section";
 import { PreflightSection } from "./preflight-section";
 
 /**
  * Before Continue the preflight checks the repository; `stale` holds why the last Continue was
- * refused. After Continue the preflight is frozen and the plan section takes over.
+ * refused. After Continue the preflight is frozen and the checkout section takes over.
  */
 type Flow =
   | { kind: "preflight"; stale: string | null }
@@ -72,7 +72,7 @@ export function SandboxModalContent({
           onContinue={continueWith}
         />
         {flow.kind === "continued" ? (
-          <PlanSection
+          <CheckoutSection
             styles={styles}
             hostId={newWorkspace.host.id}
             input={flow.input}
@@ -82,7 +82,7 @@ export function SandboxModalContent({
           />
         ) : null}
         <ToolVersions styles={styles} hostId={newWorkspace.host.id} />
-        {flow.kind === "continued" ? <ConfirmButtons styles={styles} onCancel={onClose} /> : null}
+        {flow.kind === "continued" ? <CloseButton styles={styles} onClose={onClose} /> : null}
       </>
     ),
     [newWorkspace, styles, theme, flow, checkAgain, continueWith, refuse, onClose],

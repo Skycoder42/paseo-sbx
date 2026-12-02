@@ -57,12 +57,3 @@ function compare(a: string, b: string): number {
   }
   return a < b ? -1 : 1;
 }
-
-/**
- * Identifies the plan the user confirmed, so that `sandbox.create` can tell whether running the
- * plan again would show something else. The output of `sbx env plan` is stable for the same
- * state, so the text itself is the state.
- */
-export function planFingerprint(output: string): string {
-  return createHash("sha256").update(output).digest("hex");
-}

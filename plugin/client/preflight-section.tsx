@@ -26,7 +26,7 @@ interface PreflightSectionProps {
   /** Why the last Continue was refused; blocks Continue until the user checks again. */
   stale: string | null;
   onCheckAgain: () => void;
-  /** `branch` is the target branch, for the progress text of the plan. */
+  /** `branch` is the target branch, for the progress text of the checkout. */
   onContinue: (input: CheckoutInput, branch: string) => void;
 }
 

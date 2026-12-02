@@ -51,7 +51,7 @@ Alle Abnahmen nutzen dieselbe Umgebung, damit Ergebnisse vergleichbar bleiben.
 | M9 ✅ | Durchstich im Dialog | Die Action „In Sandbox erstellen“ erscheint im Dialog und öffnet ein Modal mit den Dialogwerten. | P1, P4 |
 | M10 ✅ | Vorprüfung | Das Modal zeigt „bereit“ oder einen konkreten Abbruchgrund, ohne etwas zu verändern. | S2 |
 | M11 ✅ | Plan und Freigabe | Das Modal zeigt den Plan von `sbx env plan`; nach „Abbrechen“ bleibt der Ziel-Branch ausgecheckt, die Sandbox bleibt unberührt. | P5, S4 |
-| M11.5 | Rückbau Plan im Modal | Plan-Anzeige und `create` im Modal (M11, erster Entwurf von M12) sind entfernt; nach „Weiter“ endet der Ablauf mit dem Auschecken. | P5, S4 |
+| M11.5 ✅ | Rückbau Plan im Modal | Plan-Anzeige und `create` im Modal (M11, erster Entwurf von M12) sind entfernt; nach „Weiter“ endet der Ablauf mit dem Auschecken. | P5, S4 |
 | M12 | Sandbox im Terminal erstellen | Nach „Weiter“ gibt die Nutzerin den Plan in einem Terminal-Tab frei; danach existiert eine Sandbox mit dem Ziel-Branch. | P2, P5, S4, S7 |
 | M13 | Host einbinden | Der Daemon der neuen Sandbox erscheint automatisch als Host in der App. | P6, H1 |
 | M14 | Workspace anlegen | Der SBX-Workspace erscheint unter dem richtigen Projekt und ist benutzbar. **Erster nutzbarer Stand.** | P2, H2 |
@@ -550,7 +550,7 @@ auf dem Mac ausführen würde.
 
 **Nicht enthalten:** `sbx env create`.
 
-### M11.5 – Rückbau Plan im Modal
+### M11.5 – Rückbau Plan im Modal ✅
 
 **Ziel:** Der Code enthält nichts mehr, was nur der Plan im Modal und `create` im
 Modal gebraucht haben. Der neue M12 setzt auf einem schlanken Stand auf.

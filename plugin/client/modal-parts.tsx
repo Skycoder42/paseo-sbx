@@ -1,5 +1,5 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { Platform, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 export { shortRef } from "../shared/refs";
 
@@ -7,12 +7,6 @@ export type Styles = ReturnType<typeof createStyles>;
 
 /** Fixed label width, so values line up across all sections of the modal. */
 const LABEL_WIDTH = 100;
-
-const MONOSPACE = Platform.select({
-  ios: "Menlo",
-  android: "monospace",
-  default: "ui-monospace, Menlo, Consolas, monospace",
-});
 
 export function createStyles(theme: PluginTheme) {
   const button = {
@@ -68,23 +62,6 @@ export function createStyles(theme: PluginTheme) {
     buttonRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8 },
     /** Small grey note, e.g. what a button is about to do. */
     hint: { color: theme.colors.foregroundMuted, fontSize: 12, marginTop: 8 },
-    outputBox: {
-      marginTop: 4,
-      borderWidth: 1,
-      borderRadius: 6,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surface1,
-    },
-    outputContent: { padding: 10 },
-    outputBoxWrapped: {
-      marginTop: 4,
-      padding: 10,
-      borderWidth: 1,
-      borderRadius: 6,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surface1,
-    },
-    output: { color: theme.colors.foreground, fontFamily: MONOSPACE, fontSize: 12 },
   };
 }
 
