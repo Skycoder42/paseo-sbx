@@ -156,6 +156,22 @@ den Ziel-Branch ableitet:
   (`git status --porcelain --untracked-files=normal`). Ignorierte Dateien zählen
   nicht. Ungetrackte Dateien zählen mit, weil ein Checkout sie still mitnimmt.
 
+**Nachtrag (2026-11-29, M11):** Workspaces der App lassen sich im Server-Teil über
+`context.paseo.workspaces.list({ filter: { projectId } })` finden, seitenweise
+(`pageInfo.hasMore`, `nextCursor`). Am echten Daemon geprüft:
+
+- Ein lokaler Workspace kommt als `local_checkout` mit `workspaceDirectory` =
+  Haupt-Checkout, ein Worktree-Workspace als `worktree` mit eigenem Verzeichnis
+  unter `~/.paseo/worktrees/…`.
+- Archivierte Workspaces liefert die Abfrage nicht; `archivingAt` war stets `null`.
+- Das Plugin warnt deshalb, wenn das Verzeichnis eines Workspaces nach `realpath`
+  gleich dem Haupt-Checkout ist. Eine Eigenschaft „ist Haupt-Checkout“ gibt es
+  nicht.
+
+Das Modal (`Modal` aus `@getpaseo/plugin/client/ui`) ist auf dem Desktop auf
+520 pt Breite begrenzt. Das Plugin-SDK reicht keine Breitenoption durch (geprüft
+2026-12-02 bis v0.19.0-beta.1), breite Ausgaben müssen umbrechen oder scrollen.
+
 **Bewertung:** erledigt (vorher: widerlegt). Das Design ist angepasst.
 
 **Blocker-Potenzial:** niedrig
@@ -859,6 +875,20 @@ nötig.
   JSON. Das Plugin kann den Plan anzeigen und nach Bestätigung
   `create --force` aufrufen. Ein Restrisiko bleibt: Ändert sich die `sbxenv.yaml`
   zwischen `plan` und `create`, wird etwas anderes angewendet als gezeigt.
+- **Nachtrag (2026-12-02, M11):** Ergebnisse aus der Umsetzung von
+  `sbx env plan --clone --no-input --name <name>` (sbx v0.54.0 bis v0.55.0):
+  - `--clone` verlangt einen `workspace:`-Eintrag in der `sbxenv.yaml`, ohne
+    `schemaVersion` schlägt der Aufruf ebenfalls fehl. Beides endet mit Exit 1 und
+    `error: …` auf stderr, darunter ein `try: …`-Hinweis. Das Plugin zeigt die
+    Meldung ohne die `try:`-Zeile.
+  - Ohne TTY ist die Ausgabe reiner Text ohne ANSI-Farben, mit den Abschnitten
+    `ENVIRONMENT`, `SANDBOX`, `WORKSPACES`, `GIT REMOTE` und einer
+    Zusammenfassung („2 to add · 0 to change · 0 to destroy · 1 needs approval“).
+    Das Modal zeigt diese Zeile und die volle Ausgabe auf Wunsch.
+  - Das Repo bleibt unverändert: `git status` leer, keine neuen Dateien.
+  - Das Plugin ruft `plan` im Haupt-Checkout ohne PATH-Argument auf. Ein
+    expliziter PATH überspringt laut `sbx env plan --help` (v0.55.0) die Defaults
+    aus `~/.sbxenv.yaml`.
 
 **Bewertung:** geklärt
 
