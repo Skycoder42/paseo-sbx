@@ -30,7 +30,7 @@ function workspacesIn(...entries: WorkspaceEntry[]): ListWorkspaces {
 }
 
 function localWorkspace(name: string, directory: string): WorkspaceEntry {
-  return { name, workspaceDirectory: directory, archivingAt: null };
+  return { id: `id-${name}`, name, workspaceDirectory: directory, archivingAt: null };
 }
 
 function base(name: string): BaseRef {
@@ -561,6 +561,19 @@ describe("runPreflight: workspaces on the main checkout", () => {
     expect(list).toHaveBeenCalledWith(
       expect.objectContaining({ filter: { projectId: PROJECT_ID } }),
     );
+  });
+
+  it("does not warn about the workspace the plugin created for the terminal", async () => {
+    const repo = createRepo();
+    const list = workspacesIn({
+      ...localWorkspace("Terminal", repo.path),
+      metadata: { "paseo-sbx": { role: "terminal" } },
+    });
+
+    const result = await preflight(repo.path, base("main"), null, undefined, list);
+
+    expect(result.status).toBe("ready");
+    expect(warningsOf(result)).toEqual([]);
   });
 
   it("names all workspaces in a single warning", async () => {

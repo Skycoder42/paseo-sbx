@@ -5,7 +5,7 @@ import { useCallback } from "react";
 import { Text, View } from "react-native";
 import { continueHint } from "../shared/continue-hint";
 import { type BaseRef, preflightRpc, type Target } from "../shared/preflight";
-import type { CheckoutInput } from "../shared/sandbox";
+import type { StartInput } from "../shared/sandbox";
 import { Callout } from "./callout";
 import { Row, SectionHeader, shortRef, type Styles, TextButton } from "./modal-parts";
 
@@ -27,7 +27,7 @@ interface PreflightSectionProps {
   stale: string | null;
   onCheckAgain: () => void;
   /** `branch` is the target branch, for the progress text of the checkout. */
-  onContinue: (input: CheckoutInput, branch: string) => void;
+  onContinue: (input: StartInput, branch: string) => void;
 }
 
 export function PreflightSection({

@@ -10,19 +10,19 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { Text, View } from "react-native";
-import type { CheckoutInput } from "../shared/sandbox";
+import type { StartInput } from "../shared/sandbox";
 import { type ToolResult, toolVersionsRpc } from "../shared/tool-versions";
-import { CheckoutSection, CloseButton } from "./checkout-section";
+import { CloseButton, StartSection } from "./start-section";
 import { createStyles, Row, SectionHeader, shortRef, type Styles, TextButton } from "./modal-parts";
 import { PreflightSection } from "./preflight-section";
 
 /**
  * Before Continue the preflight checks the repository; `stale` holds why the last Continue was
- * refused. After Continue the preflight is frozen and the checkout section takes over.
+ * refused. After Continue the preflight is frozen and the start section takes over.
  */
 type Flow =
   | { kind: "preflight"; stale: string | null }
-  | { kind: "continued"; input: CheckoutInput; branch: string; attempt: number };
+  | { kind: "continued"; input: StartInput; branch: string; attempt: number };
 
 const INITIAL_FLOW: Flow = { kind: "preflight", stale: null };
 
@@ -37,7 +37,7 @@ export function SandboxModalContent({
   const styles = useMemo(() => createStyles(theme), [theme]);
   const projectRef = useProjectRef(newWorkspace);
   const [flow, setFlow] = useState<Flow>(INITIAL_FLOW);
-  const continueWith = useCallback((input: CheckoutInput, branch: string) => {
+  const continueWith = useCallback((input: StartInput, branch: string) => {
     setFlow({ kind: "continued", input, branch, attempt: Date.now() });
   }, []);
   const refuse = useCallback((message: string) => {
@@ -72,13 +72,14 @@ export function SandboxModalContent({
           onContinue={continueWith}
         />
         {flow.kind === "continued" ? (
-          <CheckoutSection
+          <StartSection
             styles={styles}
             hostId={newWorkspace.host.id}
             input={flow.input}
             branch={flow.branch}
             attempt={flow.attempt}
             onStale={refuse}
+            onClose={onClose}
           />
         ) : null}
         <ToolVersions styles={styles} hostId={newWorkspace.host.id} />

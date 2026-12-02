@@ -2,7 +2,7 @@ import { basename } from "node:path";
 import { execCommand } from "@getpaseo/plugin/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BaseRef } from "../../shared/preflight";
-import { checkoutRpc } from "../../shared/sandbox";
+import { checkoutOutput } from "../../shared/sandbox";
 import { type CheckoutOutput, runCheckout } from "../checkout";
 import { type PreflightInput, runPreflight } from "../preflight";
 import type { RunCommand } from "../run-command";
@@ -62,7 +62,7 @@ async function checkout(
 ): Promise<CheckoutOutput> {
   const result = await runCheckout({ ...input, fingerprint }, listWorkspaces, run, fixed);
   // Every result must satisfy the RPC contract.
-  expect(() => checkoutRpc.output.parse(result)).not.toThrow();
+  expect(() => checkoutOutput.parse(result)).not.toThrow();
   return result;
 }
 
@@ -229,7 +229,12 @@ describe("runCheckout: drift since the preflight", () => {
     const result = await checkout(
       input,
       fingerprint,
-      workspacesIn({ name: "Fix login", workspaceDirectory: repo.path, archivingAt: null }),
+      workspacesIn({
+        id: "ws-1",
+        name: "Fix login",
+        workspaceDirectory: repo.path,
+        archivingAt: null,
+      }),
     );
 
     expect(result).toEqual({ status: "stale", message: STALE });

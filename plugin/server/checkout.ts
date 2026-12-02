@@ -1,7 +1,7 @@
 import { basename } from "node:path";
-import type { RpcOutput } from "@getpaseo/plugin";
+import type { z } from "zod";
 import { execCommand } from "@getpaseo/plugin/server";
-import type { CheckoutInput, checkoutRpc } from "../shared/sandbox";
+import type { CheckoutInput, checkoutOutput } from "../shared/sandbox";
 import { gitWrite } from "./git";
 import { runPreflight } from "./preflight";
 import { describeFailure, type RunCommand } from "./run-command";
@@ -9,7 +9,7 @@ import { randomSuffix, sandboxName } from "./sandbox-name";
 import type { ListWorkspaces } from "./workspaces";
 
 export type { CheckoutInput };
-export type CheckoutOutput = RpcOutput<typeof checkoutRpc>;
+export type CheckoutOutput = z.infer<typeof checkoutOutput>;
 
 const STALE_MESSAGE = "The repository changed since the check. Check again.";
 

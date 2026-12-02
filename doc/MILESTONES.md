@@ -611,15 +611,17 @@ sieht den Plan dort und gibt ihn frei oder lehnt ihn ab.
   ist der Einstieg für M13.
 - Keine eigene Aufräumlogik: Bleibt nach einem Abbruch eine Sandbox zurück,
   entfernt die Nutzerin sie selbst (S7, Entscheidung 2026-12-02).
-- Zu Beginn entscheiden: Bleibt die Warnung aus M11 („ein Workspace arbeitet im
-  Haupt-Checkout“) bestehen, wenn es der Workspace ist, den das Plugin selbst für
-  das Terminal nutzt?
+- Die Warnung aus M11 („ein Workspace arbeitet im Haupt-Checkout“) entfällt für
+  einen Workspace, den das Plugin selbst angelegt hat. Es markiert ihn dazu in
+  seinen Workspace-Metadaten (P7). Ein Workspace der Nutzerin bleibt unmarkiert,
+  für ihn gilt die Warnung weiter (festgelegt 2026-12-02).
 
 **Abnahme:**
 
 1. Projekt ohne Workspace im Haupt-Checkout → nach „Weiter“ legt das Plugin einen
    `local_checkout` an, ohne Setup-Befehle. Mit vorhandenem Workspace entsteht
-   kein neuer.
+   kein neuer. Eine erneute Vorprüfung warnt nicht vor dem vom Plugin angelegten
+   Workspace, wohl aber vor einem eigenen Workspace der Nutzerin.
 2. Nach „Weiter“ wechselt die App in den Terminal-Tab, das Modal ist geschlossen.
    Das Terminal zeigt den Plan von `sbx` und fragt nach der Freigabe.
 3. Freigabe mit `y` → `sbx ls` zeigt die Sandbox mit dem erwarteten Namen. Das
