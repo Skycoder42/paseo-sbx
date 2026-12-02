@@ -1,10 +1,18 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { Pressable, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
+
+export { shortRef } from "../shared/refs";
 
 export type Styles = ReturnType<typeof createStyles>;
 
 /** Fixed label width, so values line up across all sections of the modal. */
 const LABEL_WIDTH = 100;
+
+const MONOSPACE = Platform.select({
+  ios: "Menlo",
+  android: "monospace",
+  default: "ui-monospace, Menlo, Consolas, monospace",
+});
 
 export function createStyles(theme: PluginTheme) {
   const button = {
@@ -43,6 +51,40 @@ export function createStyles(theme: PluginTheme) {
     button,
     buttonDisabled: { ...button, opacity: 0.5 },
     buttonText: { color: theme.colors.accentForeground },
+    secondaryButton: {
+      ...button,
+      backgroundColor: theme.colors.surface2,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    secondaryButtonDisabled: {
+      ...button,
+      backgroundColor: theme.colors.surface2,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      opacity: 0.5,
+    },
+    secondaryButtonText: { color: theme.colors.foreground },
+    buttonRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8 },
+    /** Small grey note, e.g. what a button is about to do. */
+    hint: { color: theme.colors.foregroundMuted, fontSize: 12, marginTop: 8 },
+    outputBox: {
+      marginTop: 4,
+      borderWidth: 1,
+      borderRadius: 6,
+      borderColor: theme.colors.border,
+      backgroundColor: theme.colors.surface1,
+    },
+    outputContent: { padding: 10 },
+    outputBoxWrapped: {
+      marginTop: 4,
+      padding: 10,
+      borderWidth: 1,
+      borderRadius: 6,
+      borderColor: theme.colors.border,
+      backgroundColor: theme.colors.surface1,
+    },
+    output: { color: theme.colors.foreground, fontFamily: MONOSPACE, fontSize: 12 },
   };
 }
 
@@ -62,21 +104,30 @@ export function TextButton({
   label,
   disabled,
   onPress,
+  secondary = false,
 }: {
   styles: Styles;
   label: string;
   disabled: boolean;
   onPress: () => void;
+  /** A plain button for actions such as Cancel, next to the accent-colored main action. */
+  secondary?: boolean;
 }) {
+  let style;
+  if (secondary) {
+    style = disabled ? styles.secondaryButtonDisabled : styles.secondaryButton;
+  } else {
+    style = disabled ? styles.buttonDisabled : styles.button;
+  }
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}
       onPress={onPress}
-      style={disabled ? styles.buttonDisabled : styles.button}
+      style={style}
     >
-      <Text style={styles.buttonText}>{label}</Text>
+      <Text style={secondary ? styles.secondaryButtonText : styles.buttonText}>{label}</Text>
     </Pressable>
   );
 }
@@ -105,9 +156,4 @@ export function SectionHeader({
       )}
     </View>
   );
-}
-
-/** `refs/heads/main` → `main`, `refs/remotes/origin/main` → `origin/main`. */
-export function shortRef(ref: string): string {
-  return ref.replace(/^refs\/(?:remotes|heads)\//, "");
 }

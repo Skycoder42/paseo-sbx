@@ -8,16 +8,42 @@ import {
   useRpc,
 } from "@getpaseo/plugin/client";
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useCallback, useMemo } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { Text, View } from "react-native";
+import type { CheckoutInput } from "../shared/sandbox";
 import { type ToolResult, toolVersionsRpc } from "../shared/tool-versions";
 import { createStyles, Row, SectionHeader, shortRef, type Styles, TextButton } from "./modal-parts";
+import { ConfirmButtons, PlanSection } from "./plan-section";
 import { PreflightSection } from "./preflight-section";
 
-export function SandboxModalContent({ theme }: { theme: PluginTheme }) {
+/**
+ * Before Continue the preflight checks the repository; `stale` holds why the last Continue was
+ * refused. After Continue the preflight is frozen and the plan section takes over.
+ */
+type Flow =
+  | { kind: "preflight"; stale: string | null }
+  | { kind: "continued"; input: CheckoutInput; branch: string; attempt: number };
+
+const INITIAL_FLOW: Flow = { kind: "preflight", stale: null };
+
+export function SandboxModalContent({
+  theme,
+  onClose,
+}: {
+  theme: PluginTheme;
+  onClose: () => void;
+}) {
   const newWorkspace = useNewWorkspace();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const projectRef = useProjectRef(newWorkspace);
+  const [flow, setFlow] = useState<Flow>(INITIAL_FLOW);
+  const continueWith = useCallback((input: CheckoutInput, branch: string) => {
+    setFlow({ kind: "continued", input, branch, attempt: Date.now() });
+  }, []);
+  const refuse = useCallback((message: string) => {
+    setFlow({ kind: "preflight", stale: message });
+  }, []);
+  const checkAgain = useCallback(() => setFlow(INITIAL_FLOW), []);
 
   const render = useCallback(
     (rootPath: string | null) => (
@@ -40,11 +66,26 @@ export function SandboxModalContent({ theme }: { theme: PluginTheme }) {
           rootPath={rootPath}
           baseRef={newWorkspace.baseRef}
           branch={newWorkspace.branch}
+          frozen={flow.kind === "continued"}
+          stale={flow.kind === "preflight" ? flow.stale : null}
+          onCheckAgain={checkAgain}
+          onContinue={continueWith}
         />
+        {flow.kind === "continued" ? (
+          <PlanSection
+            styles={styles}
+            hostId={newWorkspace.host.id}
+            input={flow.input}
+            branch={flow.branch}
+            attempt={flow.attempt}
+            onStale={refuse}
+          />
+        ) : null}
         <ToolVersions styles={styles} hostId={newWorkspace.host.id} />
+        {flow.kind === "continued" ? <ConfirmButtons styles={styles} onCancel={onClose} /> : null}
       </>
     ),
-    [newWorkspace, styles, theme],
+    [newWorkspace, styles, theme, flow, checkAgain, continueWith, refuse, onClose],
   );
 
   return projectRef === undefined ? (

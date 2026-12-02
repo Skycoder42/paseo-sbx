@@ -3,13 +3,23 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { useMemo } from "react";
 import { Text, View } from "react-native";
 
-export type CalloutTone = "info" | "warning";
+export type CalloutTone = "info" | "warning" | "danger";
 
 const LINE_HEIGHT = 20;
 /** Paseo draws the glyph much smaller than `size`; 48 gives a glyph of about one text line. */
 const ICON_SIZE = 48;
 
-const ICONS: Record<CalloutTone, string> = { info: "Info", warning: "TriangleAlert" };
+const ICONS: Record<CalloutTone, string> = {
+  info: "Info",
+  warning: "TriangleAlert",
+  danger: "CircleAlert",
+};
+
+const COLORS: Record<CalloutTone, (theme: PluginTheme) => string> = {
+  info: (theme) => theme.colors.accent,
+  warning: (theme) => theme.colors.statusWarning,
+  danger: (theme) => theme.colors.statusDanger,
+};
 
 /** A bordered hint box. The theme has no info color, so `info` uses the accent color. */
 export function Callout({
@@ -21,7 +31,7 @@ export function Callout({
   tone: CalloutTone;
   children: string;
 }) {
-  const color = tone === "warning" ? theme.colors.statusWarning : theme.colors.accent;
+  const color = COLORS[tone](theme);
   const styles = useMemo(
     () => ({
       box: {

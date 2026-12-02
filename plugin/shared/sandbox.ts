@@ -1,4 +1,4 @@
-import { defineRpc } from "@getpaseo/plugin";
+import { defineRpc, type RpcInput } from "@getpaseo/plugin";
 import { z } from "zod";
 import { preflightRpc } from "./preflight";
 
@@ -21,6 +21,8 @@ export const checkoutRpc = defineRpc({
     z.object({ status: z.literal("failed"), message: z.string() }),
   ]),
 });
+
+export type CheckoutInput = RpcInput<typeof checkoutRpc>;
 
 /**
  * Runs `sbx env plan` for the checked-out branch. Can be repeated, e.g. after the user fixed and

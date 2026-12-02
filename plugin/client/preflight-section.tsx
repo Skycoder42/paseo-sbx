@@ -3,7 +3,9 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { Text, View } from "react-native";
+import { continueHint } from "../shared/continue-hint";
 import { type BaseRef, preflightRpc, type Target } from "../shared/preflight";
+import type { CheckoutInput } from "../shared/sandbox";
 import { Callout } from "./callout";
 import { Row, SectionHeader, shortRef, type Styles, TextButton } from "./modal-parts";
 
@@ -19,6 +21,13 @@ interface PreflightSectionProps {
   rootPath: string | null;
   baseRef: BaseRef | null;
   branch: string | null;
+  /** After Continue: keeps the last result on screen and stops checking. */
+  frozen: boolean;
+  /** Why the last Continue was refused; blocks Continue until the user checks again. */
+  stale: string | null;
+  onCheckAgain: () => void;
+  /** `branch` is the target branch, for the progress text of the plan. */
+  onContinue: (input: CheckoutInput, branch: string) => void;
 }
 
 export function PreflightSection({
@@ -51,6 +60,10 @@ function PreflightResult({
   rootPath,
   baseRef,
   branch,
+  frozen,
+  stale,
+  onCheckAgain,
+  onContinue,
 }: Omit<PreflightSectionProps, "projectId" | "rootPath" | "baseRef"> & {
   projectId: string;
   rootPath: string;
@@ -62,13 +75,33 @@ function PreflightResult({
     queryFn: () => preflight({ projectId, rootPath, baseRef, branch }),
     staleTime: 0,
     retry: false,
+    // Frozen after Continue; after a refused Continue only "Check again" may fetch.
+    enabled: !frozen && stale === null,
   });
-  const { refetch } = query;
-  const checkAgain = useCallback(() => void refetch(), [refetch]);
+  const { refetch, data } = query;
+  const checkAgain = useCallback(() => {
+    onCheckAgain();
+    void refetch();
+  }, [onCheckAgain, refetch]);
+  const proceed = useCallback(() => {
+    if (data?.status === "ready") {
+      onContinue(
+        { projectId, rootPath, baseRef, branch, fingerprint: data.fingerprint },
+        data.target.branch,
+      );
+    }
+  }, [data, onContinue, projectId, rootPath, baseRef, branch]);
 
   let body;
   let pill: typeof READY_PILL | typeof ERROR_PILL | undefined;
-  if (query.isPending) {
+  if (stale !== null) {
+    pill = ERROR_PILL;
+    body = (
+      <Callout theme={theme} tone="danger">
+        {stale}
+      </Callout>
+    );
+  } else if (query.isPending) {
     body = <Text style={styles.muted}>Checking the repository…</Text>;
   } else if (query.isError) {
     pill = ERROR_PILL;
@@ -97,20 +130,44 @@ function PreflightResult({
             {warning.message}
           </Callout>
         ))}
+        {frozen ? null : (
+          <>
+            <Text style={styles.hint}>{continueHint(mainCheckout, currentBranch, target)}</Text>
+            <View style={styles.buttonRow}>
+              <TextButton
+                styles={styles}
+                label="Continue"
+                disabled={query.isFetching}
+                onPress={proceed}
+              />
+              <TextButton
+                styles={styles}
+                label="Check again"
+                disabled={query.isFetching}
+                onPress={checkAgain}
+                secondary
+              />
+            </View>
+          </>
+        )}
       </>
     );
   }
 
+  // When ready, "Check again" sits next to Continue; after Continue it is gone.
+  const ready = stale === null && query.isSuccess && query.data.status === "ready";
   return (
     <View style={styles.section}>
       <SectionHeader styles={styles} title={TITLE} pill={pill} />
       {body}
-      <TextButton
-        styles={styles}
-        label="Check again"
-        disabled={query.isFetching}
-        onPress={checkAgain}
-      />
+      {ready || frozen ? null : (
+        <TextButton
+          styles={styles}
+          label="Check again"
+          disabled={query.isFetching}
+          onPress={checkAgain}
+        />
+      )}
     </View>
   );
 }

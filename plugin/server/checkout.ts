@@ -1,14 +1,14 @@
 import { basename } from "node:path";
-import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
+import type { RpcOutput } from "@getpaseo/plugin";
 import { execCommand } from "@getpaseo/plugin/server";
-import type { checkoutRpc } from "../shared/sandbox";
+import type { CheckoutInput, checkoutRpc } from "../shared/sandbox";
 import { gitWrite } from "./git";
 import { runPreflight } from "./preflight";
 import { describeFailure, type RunCommand } from "./run-command";
 import { randomSuffix, sandboxName } from "./sandbox-name";
 import type { ListWorkspaces } from "./workspaces";
 
-export type CheckoutInput = RpcInput<typeof checkoutRpc>;
+export type { CheckoutInput };
 export type CheckoutOutput = RpcOutput<typeof checkoutRpc>;
 
 const STALE_MESSAGE = "The repository changed since the check. Check again.";

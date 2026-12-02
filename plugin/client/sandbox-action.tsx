@@ -11,12 +11,15 @@ export function SandboxAction({ theme }: PluginNewWorkspaceItemProps) {
   const { project } = useNewWorkspace();
   const [open, setOpen] = useState(false);
   const show = useCallback(() => setOpen(true), []);
+  const close = useCallback(() => setOpen(false), []);
 
   return (
     <>
       <Action title={ACTION_TITLE} icon={ICON} disabled={project === null} onPress={show} />
       <Modal title={MODAL_TITLE} open={open} onOpenChange={setOpen}>
-        <Modal.Content>{open ? <SandboxModalContent theme={theme} /> : null}</Modal.Content>
+        <Modal.Content>
+          {open ? <SandboxModalContent theme={theme} onClose={close} /> : null}
+        </Modal.Content>
       </Modal>
     </>
   );
