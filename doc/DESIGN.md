@@ -43,9 +43,11 @@ Neuer Workspace
 ```
 
 Statt „Erstellen“ klickt man auf „In Sandbox erstellen“. Danach übernimmt das
-Plugin und richtet Sandbox und Workspace ein. Ein lokaler Workspace entsteht dabei
-nicht. Am Ende steht ein Workspace, der in einer Sandbox läuft und in der App unter
-demselben Projekt erscheint.
+Plugin und richtet Sandbox und Workspace ein. Die Freigabe der Sandbox und ihren
+Aufbau verfolgt man in einem Terminal-Tab im Workspace des Haupt-Checkouts. Gibt es
+diesen Workspace noch nicht, legt das Plugin ihn einmalig an. Am Ende steht ein
+Workspace, der in einer Sandbox läuft und in der App unter demselben Projekt
+erscheint.
 
 ### 3. Mit dem Workspace arbeiten
 
@@ -143,7 +145,8 @@ Nicht-Ziele einzelner Features mit der Einstufung „Nicht-Ziel“.
 Paseo-App
  ├─ Host „Mac“ (lokaler Daemon mit paseo-sbx-Plugin)
  │   └─ Projekt (Haupt-Checkout, sbxenv.yaml im Root)
- │       ├─ Workspace „lokal“      ──► ohne Sandbox (unverändert)
+ │       ├─ Workspace „lokal“      ──► ohne Sandbox; im Haupt-Checkout,
+ │       │                             trägt das Terminal für sbx env create
  │       └─ Workspace „Worktree“   ──► ohne Sandbox (unverändert)
  ├─ Host „sbx A“ (Paseo-Daemon in Sandbox A)
  │   └─ Workspace „SBX“ A          ──► Klon des Projekts in Sandbox A
@@ -165,8 +168,9 @@ Wie die Arbeit zwischen Plugin und Kit aufgeteilt wird, ist noch offen.
 
 Entwurf, wie sich die [Vision](#vision) technisch umsetzen lässt. Einstieg und
 Anlegen des Workspaces sind gegen die Plugin-API von Paseo geprüft (siehe
-[Machbarkeitsprüfung](FEASIBILITY.md), P1 und P2). Der Rest beruht auf bisherigen
-Erfahrungen mit `sbx` und ist noch nicht verifiziert.
+[Machbarkeitsprüfung](FEASIBILITY.md), P1 und P2). Schritte 1 bis 7 sind
+umgesetzt bzw. im Terminal-Spike vom 2026-12-02 belegt (P5). Der Rest beruht auf
+bisherigen Erfahrungen mit `sbx` und ist noch nicht verifiziert.
 
 ### Kernidee
 
@@ -180,9 +184,8 @@ Deshalb funktionieren Agenten, Terminals, Dateien und Git dort ohne Sonderlogik
 
 1. **Action auslösen.** Im Dialog „Neuer Workspace“ wählt man Projekt und Branch
    und klickt auf „In Sandbox erstellen“. Die Action liest Projekt, Host und Branch
-   aus dem Dialog. Ab hier übernimmt das Plugin. Plan und Fortschritt zeigt es in
-   einem eigenen Modal. Der normale Erstellen-Weg des Dialogs wird nicht genutzt, es
-   entsteht also kein lokaler Workspace.
+   aus dem Dialog. Ab hier übernimmt das Plugin. Vorprüfung und Auschecken zeigt es
+   in einem eigenen Modal. Der normale Erstellen-Weg des Dialogs wird nicht genutzt.
 2. **Repository finden.** Das Plugin ermittelt das Verzeichnis des Projekts auf dem
    aktuellen Host, also den Haupt-Checkout auf dem Mac.
 3. **Ziel-Branch auschecken.** Im Haupt-Checkout wird der gewählte Branch
@@ -197,44 +200,65 @@ Deshalb funktionieren Agenten, Terminals, Dateien und Git dort ohne Sonderlogik
    `sbxenv.yaml` liegt.
    - Fehlt sie, wird abgebrochen.
    - Liegt sie vor, geht es weiter.
-5. **Freigabe einholen.** Das Plugin ruft `sbx env plan --clone --name …` auf und
-   zeigt den Plan im Modal: Host-Befehle, Credentials, Mounts, Ports. Die Nutzerin
-   bestätigt ihn dort oder bricht ab.
-6. **Sandbox erstellen.** Nach der Bestätigung entsteht aus dieser sbx-env eine neue
-   Sandbox:
-   - **immer im Klon-Modus** (`sbx env create --clone --force --name …`); `--force`
-     übernimmt die Freigabe aus Schritt 5,
+5. **Workspace des Haupt-Checkouts bereitstellen.** Das Plugin sucht unter den
+   Workspaces des Projekts einen, dessen Verzeichnis der Haupt-Checkout ist. Gibt
+   es keinen, legt es einen an (`workspaces.create` mit Quelle `directory`, ergibt
+   einen `local_checkout`). Ein vorhandener Workspace wird unverändert genutzt.
+   Dieser Workspace bleibt danach bestehen und dient bei jedem weiteren
+   SBX-Workspace des Projekts wieder als Ort für das Terminal (festgelegt
+   2026-12-02).
+6. **Sandbox im Terminal erstellen.** Das Plugin öffnet in diesem Workspace einen
+   Terminal-Tab, wechselt dorthin und schließt das Modal. Im Terminal läuft
+   `sbx env create --clone --name …`:
+   - **ohne `--force`**: `sbx` zeigt den Plan selbst an (Host-Befehle,
+     Credentials, Mounts, Ports) und fragt nach der Freigabe. Die Nutzerin
+     bestätigt oder lehnt dort ab,
+   - **immer im Klon-Modus**,
    - nur **erstellt** (`create`), nicht gestartet mit `run`. Es wird also noch
      kein Agent gestartet.
 
-   Der Fortschritt erscheint im Modal. Der Arbeitsordner ist ein privater Klon im
-   Container, kein Mount. Das Host-Repository wird nur als schreibgeschützte
-   Klon-Quelle unter `/run/sandbox/source` eingebunden; das ist akzeptiert
-   (Machbarkeitsprüfung S3).
-7. **Paseo-Daemon in der Sandbox starten.** In der Sandbox startet ein Paseo-Daemon.
+   Den Fortschritt zeigt `sbx` im Terminal. Der Arbeitsordner ist ein privater
+   Klon im Container, kein Mount. Das Host-Repository wird nur als
+   schreibgeschützte Klon-Quelle unter `/run/sandbox/source` eingebunden; das ist
+   akzeptiert (Machbarkeitsprüfung S3).
+7. **Ende von `create` abwarten.** Das Plugin wartet im Hintergrund auf den
+   Exit-Code von `create`. Nur bei Erfolg geht es weiter.
+   - Lehnt die Nutzerin den Plan ab oder schlägt `create` fehl, endet der Ablauf.
+     Die Meldung steht im Terminal.
+   - Schließt die Nutzerin den Tab während `create`, kann eine halb erstellte
+     Sandbox zurückbleiben. Paseo warnt vor dem Schließen eines laufenden
+     Terminals. Was übrig bleibt, räumt die Nutzerin selbst auf
+     (`sbx rm --force <name>`). Das Plugin enthält dafür **keine eigene Logik**
+     (festgelegt 2026-12-02).
+8. **Paseo-Daemon in der Sandbox starten.** In der Sandbox startet ein Paseo-Daemon.
    Das Plugin wartet, bis er antwortet.
-8. **Daemon als Host einbinden.** Das Plugin hinterlegt diesen Daemon automatisch
+9. **Daemon als Host einbinden.** Das Plugin hinterlegt diesen Daemon automatisch
    per SSH als neuen Paseo-Host (`ssh://<name>.sbx`).
-9. **Workspace auf dem Sandbox-Host anlegen.** Über diesen Host legt das Plugin einen
-   Workspace für das Repository in der Sandbox an. Der Klon liegt dort unter
-   demselben Pfad wie auf dem Mac. Die App zeigt den Workspace unter demselben
-   Projekt wie die übrigen Workspaces. Das Modal meldet den Abschluss.
+10. **Workspace auf dem Sandbox-Host anlegen.** Über diesen Host legt das Plugin
+    einen Workspace für das Repository in der Sandbox an. Der Klon liegt dort unter
+    demselben Pfad wie auf dem Mac. Die App zeigt den Workspace unter demselben
+    Projekt wie die übrigen Workspaces.
 
-Ab diesem Punkt arbeitet man im SBX-Workspace wie in jedem anderen Workspace.
+Ab diesem Punkt arbeitet man im SBX-Workspace wie in jedem anderen Workspace. Wie
+die Schritte 8 bis 10 ihren Fortschritt und Fehler melden, nachdem das Modal
+geschlossen ist, ist noch offen (siehe [Offene Fragen](#offene-fragen)).
 
 ```
 Paseo-App, Dialog „Neuer Workspace“
    │  [In Sandbox erstellen]  (Projekt, Branch)
    ▼
-paseo-sbx-Plugin (Mac)                                   Modal
-   ├─ 2. Haupt-Checkout des Projekts ermitteln
+paseo-sbx-Plugin (Mac)
+   ├─ 2. Haupt-Checkout des Projekts ermitteln                 Modal
    ├─ 3. git checkout <branch>     ── nicht sauber ──► Abbruch
    ├─ 4. sbxenv.yaml vorhanden?    ── nein ──────────► Abbruch
-   ├─ 5. sbx env plan --clone      ──────────────────► Plan, Bestätigung
-   ├─ 6. sbx env create --clone --force ─────────────► Fortschritt
-   ├─ 7. warten, bis der Paseo-Daemon in der Sandbox antwortet
-   ├─ 8. Daemon per SSH als Paseo-Host hinterlegen
-   └─ 9. Workspace auf diesem Host anlegen ──────────► fertig
+   ├─ 5. Workspace im Haupt-Checkout suchen, sonst anlegen
+   ├─ 6. Terminal-Tab öffnen und fokussieren, Modal schließen
+   │       └─ sbx env create --clone ────────► Plan, Freigabe,     Terminal
+   │                                           Fortschritt
+   ├─ 7. Exit-Code abwarten        ── ≠ 0 ───────────► Ende (Meldung im Terminal)
+   ├─ 8. warten, bis der Paseo-Daemon in der Sandbox antwortet     Hintergrund
+   ├─ 9. Daemon per SSH als Paseo-Host hinterlegen
+   └─ 10. Workspace auf diesem Host anlegen ─────────► fertig
                  │
                  ▼
         Sandbox (Klon des Haupt-Checkouts)
@@ -402,7 +426,13 @@ Stand 2026-11-25 auf dem Entwicklungsrechner:
 - Braucht es neben dem Plugin auch ein Kit, und wie teilen sich beide die Arbeit?
   (Der [Wunschablauf](#technischer-ansatz-wunschablauf) spricht für ein Kit.)
 - Kann das Plugin nach dem Anlegen direkt in den neuen SBX-Workspace springen? Die
-  Action im Dialog hat dafür keine Navigation (Machbarkeitsprüfung P2).
+  Action im Dialog hat keine eigene Navigation (Machbarkeitsprüfung P2). In ein
+  Terminal wechseln kann sie aber (`terminals.ref(...).focus()`, Spike
+  2026-12-02). Am Ende des Ablaufs ist das Modal allerdings schon geschlossen.
+- Wie melden die Schritte 8 bis 10 Fortschritt und Fehler, nachdem das Modal
+  geschlossen ist? Kandidaten: weitere Ausgaben im selben Terminal (das
+  Wrapper-Skript wartet auf das Plugin) oder Benachrichtigungen des Plugins
+  (`server.notifications`). Wird in M13 entschieden.
 - Was passiert beim Archivieren mit Commits in der Sandbox, die weder gepusht noch
   über `sandbox-<name>` geholt wurden? `sbx rm` löscht sie nach einer Warnung.
   Geholte Branches bleiben unter `refs/sandboxes/<name>/*` im Host-Repo erhalten

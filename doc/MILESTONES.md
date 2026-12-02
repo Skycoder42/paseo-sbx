@@ -3,7 +3,7 @@
 > Schneidet die Umsetzung von [DESIGN.md](DESIGN.md) in kleine, prüfbare Schritte.
 > Grundlage sind die Ergebnisse der [Machbarkeitsprüfung](FEASIBILITY.md).
 
-Stand: 2026-11-29
+Stand: 2026-12-02
 
 ## Regeln für jeden Meilenstein
 
@@ -51,7 +51,8 @@ Alle Abnahmen nutzen dieselbe Umgebung, damit Ergebnisse vergleichbar bleiben.
 | M9 ✅ | Durchstich im Dialog | Die Action „In Sandbox erstellen“ erscheint im Dialog und öffnet ein Modal mit den Dialogwerten. | P1, P4 |
 | M10 ✅ | Vorprüfung | Das Modal zeigt „bereit“ oder einen konkreten Abbruchgrund, ohne etwas zu verändern. | S2 |
 | M11 ✅ | Plan und Freigabe | Das Modal zeigt den Plan von `sbx env plan`; nach „Abbrechen“ bleibt der Ziel-Branch ausgecheckt, die Sandbox bleibt unberührt. | P5, S4 |
-| M12 | Sandbox erstellen | Nach der Bestätigung existiert eine Sandbox mit dem Ziel-Branch. | S2, S4 |
+| M11.5 | Rückbau Plan im Modal | Plan-Anzeige und `create` im Modal (M11, erster Entwurf von M12) sind entfernt; nach „Weiter“ endet der Ablauf mit dem Auschecken. | P5, S4 |
+| M12 | Sandbox im Terminal erstellen | Nach „Weiter“ gibt die Nutzerin den Plan in einem Terminal-Tab frei; danach existiert eine Sandbox mit dem Ziel-Branch. | P2, P5, S4, S7 |
 | M13 | Host einbinden | Der Daemon der neuen Sandbox erscheint automatisch als Host in der App. | P6, H1 |
 | M14 | Workspace anlegen | Der SBX-Workspace erscheint unter dem richtigen Projekt und ist benutzbar. **Erster nutzbarer Stand.** | P2, H2 |
 | **Phase D – Lebenszyklus** ||||
@@ -443,8 +444,19 @@ Dependabot-PRs.
 ## Phase C – SBX-Workspace anlegen
 
 Jeder Meilenstein dieser Phase verlängert den Ablauf aus dem Design
-([Schritte 1–9](DESIGN.md#ablauf-beim-anlegen-eines-sbx-workspaces)) um ein Stück.
-Das Modal zeigt immer an, bis wohin der Ablauf gekommen ist.
+([Schritte 1–10](DESIGN.md#ablauf-beim-anlegen-eines-sbx-workspaces)) um ein Stück.
+Bis zum Auschecken zeigt das Modal, wie weit der Ablauf gekommen ist. Ab M12
+übernimmt ein Terminal-Tab im Haupt-Checkout, danach läuft der Ablauf im
+Hintergrund weiter (M13, M14).
+
+**Umplanung (2026-12-02):** Ursprünglich sollte das Modal den Plan von
+`sbx env plan` zeigen und nach der Bestätigung `sbx env create --force` mit
+Fortschritt ausführen (M11, erster Entwurf von M12). Der Server-Teil dieses
+ersten M12-Entwurfs ist schon umgesetzt (Commit `1035016`), der Meilenstein war
+aber nicht abgehakt. Nach dem Terminal-Spike (FEASIBILITY P5) läuft die Freigabe
+stattdessen interaktiv in einem Terminal. M11 bleibt als erledigter Meilenstein
+unverändert stehen. M11.5 baut zurück, was M11 und der erste M12-Entwurf für den
+Plan im Modal gebaut haben; M12 ist neu geschnitten.
 
 ### M9 – Durchstich im Dialog ✅
 
@@ -538,30 +550,93 @@ auf dem Mac ausführen würde.
 
 **Nicht enthalten:** `sbx env create`.
 
-### M12 – Sandbox erstellen
+### M11.5 – Rückbau Plan im Modal
 
-**Ziel:** Nach der Bestätigung entsteht die Sandbox.
+**Ziel:** Der Code enthält nichts mehr, was nur der Plan im Modal und `create` im
+Modal gebraucht haben. Der neue M12 setzt auf einem schlanken Stand auf.
 
 **Inkrement:**
 
-- „Bestätigen“ ruft `sbx env create --clone --force --name <name>` auf.
-- Der Fortschritt läuft als Subscription und erscheint im Modal.
-- Schlägt `create` fehl, entfernt das Plugin eine halb erstellte Sandbox wieder.
+- **Bleibt** (wird von M12 weiter gebraucht): Vorprüfung aus M10; aus M11 der
+  Hinweis über „Weiter“, die Warnung „ein Workspace arbeitet im Haupt-Checkout“,
+  das Auschecken samt Fingerprint der Vorprüfung (`sandbox.checkout`) und das
+  Namensschema für Sandboxes.
+- **Entfällt im Client:** der Abschnitt „Plan“ mit Zusammenfassung, voller
+  Ausgabe, „Run plan again“ und den Buttons „Confirm“/„Cancel“
+  (`plan-section.tsx`, `shared/plan-summary.ts`) sowie Styles, die nur er nutzt.
+  Nach „Weiter“ zeigt das Modal nur noch das Ergebnis des Auscheckens (Branch,
+  Sandbox-Name oder Fehler) und einen Button zum Schließen.
+- **Entfällt im Server:** `sandbox.plan` (`plan.ts`), `sandbox.create`
+  (`create.ts`), `stream-command.ts`, `sandboxes.ts`, der Fingerprint des Plans
+  (`planFingerprint`) und Hilfsfunktionen in `run-command.ts`, die danach niemand
+  mehr nutzt (z. B. `sbxMessage`, Befehle ohne Timeout), jeweils mit ihren Tests.
+- **Entfällt außerdem:** der Spike-Code des Terminal-Spikes (`spike.ts` in
+  `client`, `server` und `shared` sowie seine Einbindung).
+- `plugin/README.md`: Usage-Absatz ohne Plan und „Confirm“.
+- Die Doku-Nachträge zum Plan (FEASIBILITY S4, M11 hier) bleiben als Nachweis
+  stehen.
 
 **Abnahme:**
 
-1. Nach der Bestätigung zeigt `sbx ls` die Sandbox mit dem erwarteten Namen.
-2. `sbx exec <name> git -C <pfad> branch --show-current` zeigt den Ziel-Branch;
-   `<pfad>` ist derselbe Pfad wie auf dem Mac.
-3. Auf dem Mac ist weiter der Ziel-Branch ausgecheckt, `git status` ist sauber.
-4. Der Fortschritt ist im Modal sichtbar, solange `create` läuft (z. B. der
-   Image-Download beim ersten Mal).
-5. Ein erzwungener Fehler (z. B. ein Kit, das sich nicht bauen lässt) → Meldung im
-   Modal, keine Sandbox in `sbx ls`.
-6. Zwei Sandboxes aus demselben Repo nacheinander → zwei Einträge in `sbx ls`,
-   keine Namenskollision.
+1. `npm run check` und die CI sind grün.
+2. Im Plugin-Code kommen `sandbox.plan`, `sandbox.create`, `sbx env plan`,
+   `--force` und `spike` nicht mehr vor (Suche im Quellcode, ohne Doku).
+3. Von Hand im Test-Repo: Vorprüfung und Auschecken verhalten sich wie in M11
+   (Abnahme 3 und 5 dort). Nach „Weiter“ zeigt das Modal Ziel-Branch und
+   Sandbox-Namen, `sbx ls` ist unverändert, es läuft kein `sbx`-Befehl außer der
+   Versionsabfrage aus M9.
+4. Ein veränderter Repository-Stand zwischen Vorprüfung und „Weiter“ führt wie
+   bisher zur Aufforderung, erneut zu prüfen.
 
-**Nicht enthalten:** Host, Workspace.
+**Nicht enthalten:** Workspace im Haupt-Checkout, Terminal, `sbx env create`
+(M12).
+
+### M12 – Sandbox im Terminal erstellen
+
+**Ziel:** Nach „Weiter“ entsteht die Sandbox in einem Terminal-Tab. Die Nutzerin
+sieht den Plan dort und gibt ihn frei oder lehnt ihn ab.
+
+**Inkrement:**
+
+- Nach dem Auschecken (M11) sucht das Plugin den Workspace des Projekts, dessen
+  Verzeichnis der Haupt-Checkout ist. Gibt es keinen, legt es ihn mit
+  `workspaces.create({ source: { kind: "directory", … } })` an (P2).
+- Es öffnet in diesem Workspace einen Terminal-Tab. Darin läuft ein
+  Wrapper-Skript, das `sbx env create --clone --name <name>` im Haupt-Checkout
+  aufruft, ohne `--force` und ohne `--no-input`, und den Exit-Code von `sbx` in
+  eine Datei schreibt (P5).
+- Das Modal wechselt per `terminals.ref(...).focus()` in den Tab und schließt
+  sich.
+- Das Plugin wartet im Hintergrund auf den Exit-Code und protokolliert ihn. Das
+  ist der Einstieg für M13.
+- Keine eigene Aufräumlogik: Bleibt nach einem Abbruch eine Sandbox zurück,
+  entfernt die Nutzerin sie selbst (S7, Entscheidung 2026-12-02).
+- Zu Beginn entscheiden: Bleibt die Warnung aus M11 („ein Workspace arbeitet im
+  Haupt-Checkout“) bestehen, wenn es der Workspace ist, den das Plugin selbst für
+  das Terminal nutzt?
+
+**Abnahme:**
+
+1. Projekt ohne Workspace im Haupt-Checkout → nach „Weiter“ legt das Plugin einen
+   `local_checkout` an, ohne Setup-Befehle. Mit vorhandenem Workspace entsteht
+   kein neuer.
+2. Nach „Weiter“ wechselt die App in den Terminal-Tab, das Modal ist geschlossen.
+   Das Terminal zeigt den Plan von `sbx` und fragt nach der Freigabe.
+3. Freigabe mit `y` → `sbx ls` zeigt die Sandbox mit dem erwarteten Namen. Das
+   Plugin-Log zeigt Exit-Code 0.
+4. `sbx exec <name> git -C <pfad> branch --show-current` zeigt den Ziel-Branch;
+   `<pfad>` ist derselbe Pfad wie auf dem Mac.
+5. Auf dem Mac ist weiter der Ziel-Branch ausgecheckt, `git status` ist sauber.
+6. Ablehnen mit `N` → Exit-Code 1 im Plugin-Log, keine Sandbox in `sbx ls`.
+7. Ein erzwungener Fehler (z. B. ein Kit, das sich nicht bauen lässt) → Meldung im
+   Terminal, Exit-Code ≠ 0 im Plugin-Log, das Plugin unternimmt nichts weiter.
+8. Zwei Sandboxes aus demselben Repo nacheinander → zwei Einträge in `sbx ls`,
+   beide über denselben Workspace im Haupt-Checkout.
+9. `npm run check` und die CI sind grün.
+
+**Nicht enthalten:** Host, Workspace auf dem Sandbox-Host, Aufräumen nach einem
+Abbruch (bewusst nie), Fortsetzen nach einem Plugin-Reload oder Daemon-Neustart
+während `create`.
 
 ### M13 – Host einbinden
 
@@ -569,20 +644,29 @@ auf dem Mac ausführen würde.
 
 **Inkrement:**
 
-- Das Plugin wartet mit Timeout, bis der Daemon in der Sandbox antwortet.
+- Endet `create` mit Exit-Code 0 (M12), wartet das Plugin mit Timeout, bis der
+  Daemon in der Sandbox antwortet.
 - Es trägt den Host `ssh://<name>.sbx` mit der Metadaten-Markierung der Sandbox
   ein, zuerst über `hosts.add` aus dem SDK, mit der CLI als Rückfallweg (P6).
-- Meldet sich der Daemon nicht rechtzeitig, zeigt das Modal einen Fehler und
-  entfernt die Sandbox wieder.
+- Festlegung, wie Fortschritt und Fehler sichtbar werden, nachdem das Modal
+  geschlossen ist. Kandidaten: weitere Ausgaben im selben Terminal (das
+  Wrapper-Skript wartet auf das Plugin) oder Benachrichtigungen des Plugins
+  (`server.notifications`). Die Entscheidung wird im Design nachgetragen.
+- Meldet sich der Daemon nicht rechtzeitig, meldet das Plugin einen Fehler mit
+  dem Befehl zum Entfernen (`sbx rm --force <name>`). Wie bei M12 entfernt es die
+  Sandbox nicht selbst.
 
 **Abnahme:**
 
-1. Nach dem Anlegen erscheint der Host in der App und wird online.
+1. Nach dem Anlegen erscheint der Host in der App und wird online. Der Fortschritt
+   ist an der festgelegten Stelle sichtbar.
 2. `paseo host ls --json` zeigt den Host mit der Metadaten-Markierung.
 3. Im Ergebnis ist festgehalten, ob `hosts.add` aus dem Plugin funktioniert oder
    die CLI nötig war (P6 in der Machbarkeitsprüfung nachtragen).
-4. Ein Kit ohne Daemon-Start (Testvariante) → Timeout-Meldung im Modal, keine
-   Sandbox in `sbx ls`, kein Host in `paseo host ls`.
+4. Ein Kit ohne Daemon-Start (Testvariante) → Timeout-Meldung mit dem Befehl zum
+   Entfernen, kein Host in `paseo host ls`.
+5. `create` abgelehnt oder fehlgeschlagen (Exit-Code ≠ 0) → das Plugin wartet
+   nicht auf einen Daemon und trägt keinen Host ein.
 
 **Nicht enthalten:** Workspace auf dem Host.
 
@@ -598,9 +682,10 @@ anlegen und benutzen.
 - Es legt über `hosts.client(<id>).workspaces.create` einen Workspace für den Klon
   auf dem Sandbox-Host an und speichert die Zuordnung zur Sandbox in den
   Workspace-Metadaten (P7).
-- Das Modal meldet den Abschluss.
+- Der Abschluss wird an der Stelle gemeldet, die M13 festlegt.
 - Nebenbei prüfen: Gibt es einen Weg, direkt in den neuen Workspace zu springen
-  (P2)? Das Ergebnis wird festgehalten, umgesetzt wird es nur, wenn es einfach ist.
+  (P2)? Das Modal ist zu diesem Zeitpunkt schon geschlossen. Das Ergebnis wird
+  festgehalten, umgesetzt wird es nur, wenn es einfach ist.
 
 **Abnahme:**
 
@@ -614,7 +699,8 @@ anlegen und benutzen.
    - den Datei-Explorer öffnen (E3),
    - mit einem Agenten chatten. Dafür bindet die `sbxenv.yaml` des Test-Repos
      den Claude-Agenten ein (A1, A2).
-4. Ein lokaler Workspace auf dem Mac ist dabei nicht entstanden.
+4. Außer dem Workspace im Haupt-Checkout (M12) ist auf dem Mac kein lokaler
+   Workspace entstanden.
 5. Ein Commit in der Sandbox lässt sich auf dem Mac mit
    `git fetch sandbox-<name>` holen.
 
@@ -833,4 +919,4 @@ denselben Regeln geschnitten.
 | Weitere Editoren | E2, K3 | Aktion aus M19 für die in M19 als machbar festgehaltenen Editoren. |
 | Skripte mit dauerhaftem Port | T2, K4 | Ein Dev-Server-Skript in der Sandbox ist vom Mac aus über den Link in der App erreichbar. |
 | Reparatur bei Versionsabweichung | H5 | Aus der Meldung in M20 heraus startet ein Agent in einem lokalen Worktree, der die sbx-env anhebt. |
-| Sprung in den neuen Workspace | P2 | Nach dem Anlegen öffnet die App den SBX-Workspace direkt (falls in M14 ein Weg gefunden wurde). |
+| Sprung in den neuen Workspace | P2 | Nach dem Anlegen öffnet die App den SBX-Workspace direkt (falls in M14 ein Weg gefunden wurde; das Modal ist dann schon geschlossen). |

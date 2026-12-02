@@ -43,8 +43,9 @@ Sandbox). Paseo nutzt das System-`ssh` und kann diesen Zugang direkt verwenden.
 2. **Kein Umleiten eines Workspaces.** Ein Workspace gehört fest zu einem Host.
    Das Plugin kann aber auf dem Sandbox-Host einen Workspace anlegen. Die App
    gruppiert ihn über die Git-Remote-URL unter demselben Projekt. *Erledigt:* Das
-   Design legt den Workspace direkt auf dem Sandbox-Host an, ohne lokalen
-   Workspace (P2).
+   Design legt den Workspace direkt auf dem Sandbox-Host an (P2). *Nachtrag
+   (2026-12-02):* Für das Erstellen der Sandbox nutzt das Plugin einen lokalen
+   Workspace im Haupt-Checkout, der das Terminal trägt (P5).
 3. **Worktree und `sbx env create --clone` vertragen sich nicht.** `sbx` lehnt den
    Klon-Modus aus einem Git-Worktree ausdrücklich ab. Außerdem bindet `--clone`
    das Host-Repo schreibgeschützt als Klon-Quelle ein. Das ist unkritisch, weil
@@ -65,10 +66,10 @@ zeigen (siehe [Spike-Kandidaten](#spike-kandidaten)).
 | # | Frage | Bewertung | Blocker |
 |---|---|---|---|
 | P1 | Dritte Option im Workspace-Dropdown | erledigt (Action im Dialog) | niedrig |
-| P2 | Workspace auf anderen Host umleiten | erledigt (direkt auf dem Sandbox-Host anlegen) | niedrig |
+| P2 | Workspace auf anderen Host umleiten | erledigt (direkt auf dem Sandbox-Host anlegen; lokaler Workspace im Haupt-Checkout für das Terminal) | niedrig |
 | P3 | Lebenszyklus-Hooks (Anlegen, Archivieren, Start) | teilweise, Spike nötig | **hoch** |
 | P4 | Host-Prozesse aus dem Plugin starten | geklärt | niedrig |
-| P5 | Terminal-Ansicht für die sbx-Freigabe | teilweise (Freigabe über `sbx env plan` statt Terminal) | niedrig |
+| P5 | Terminal-Ansicht für die sbx-Freigabe | erledigt (Freigabe im Terminal, Spike 2026-12-02) | niedrig |
 | P6 | Hosts per Plugin anlegen und entfernen | teilweise | mittel |
 | P7 | Zuordnung Workspace ↔ Sandbox speichern | geklärt | niedrig |
 | P8 | Plugins aktiviert | geklärt | niedrig |
@@ -83,7 +84,7 @@ zeigen (siehe [Spike-Kandidaten](#spike-kandidaten)).
 | S1 | sbx-env ohne Agent-Start | geklärt | niedrig |
 | S2 | Worktree als Klon-Quelle | erledigt (Ausweg a durch Spike 1 bestätigt) | niedrig |
 | S3 | Klon-Modus ohne Host-Mount | erledigt (schreibgeschützte Klon-Quelle akzeptiert) | niedrig |
-| S4 | Freigabe bei `sbx env create` | geklärt | mittel |
+| S4 | Freigabe bei `sbx env create` | erledigt (interaktiv im Terminal, ohne `--force`) | niedrig |
 | S5 | Paseo-Daemon dauerhaft in der Sandbox | geklärt | niedrig |
 | S6 | Sandbox nach Neustart wieder starten | teilweise | niedrig |
 | S7 | Sandbox beim Archivieren entfernen | geklärt | mittel |
@@ -215,6 +216,23 @@ nur bei Screens und Panels (`paseo:packages/plugin/src/client/contracts.ts:49-88
 Die Action kann also nicht automatisch in den neuen Workspace springen. Der
 Workspace erscheint in der Sidebar unter dem Projekt. Das ist eine Komfortfrage und
 kein Blocker; ein späterer Spike kann klären, ob es einen Weg gibt.
+
+**Nachtrag (2026-12-02):** Die Entscheidung „kein lokaler Workspace“ ist
+teilweise zurückgenommen. Der SBX-Workspace entsteht weiterhin direkt auf dem
+Sandbox-Host. Für das Erstellen der Sandbox braucht das Plugin aber einen lokalen
+Workspace im Haupt-Checkout, weil das Terminal für `sbx env create` einen
+Workspace braucht (P5). Gibt es keinen, legt das Plugin ihn einmalig an; er bleibt
+danach bestehen. Im Terminal-Spike geprüft (Paseo 0.18.2):
+
+- `workspaces.create({ source: { kind: "directory", path, projectId } })` aus dem
+  Server-Teil legt in rund 60 ms einen `local_checkout` an. Er erscheint in der
+  Sidebar, wird aber nicht geöffnet. Setup-Befehle laufen dabei nicht
+  (`setupStatus` leer). Mehrfaches Prüfen und Anlegen erzeugte keine Duplikate.
+- `workspaces.open({ cwd })` (`openProject` des Daemons) holt stattdessen einen
+  früher archivierten Workspace mit altem Titel zurück und braucht rund 3 s. Das
+  Plugin nutzt deshalb `create`.
+- Gefunden wird der Workspace wie in M11 über `workspaces.list` mit dem Filter
+  `projectId` und dem Vergleich `realpath(workspaceDirectory)` = Haupt-Checkout.
 
 **Bewertung:** erledigt (vorher: widerlegt). Das Design ist angepasst. Ob das
 Anlegen per Plugin-SDK in der Praxis klappt, bleibt Teil von Spike 2.
@@ -359,8 +377,40 @@ Workspace, der das Terminal tragen könnte. Ein Terminal ist aber auch nicht nö
 genehmigen (siehe S4). Das Design zeigt diesen Plan im Modal und ruft nach der
 Bestätigung `sbx env create --force` auf.
 
-**Bewertung:** teilweise. Ein Terminal ist nicht mehr nötig. Ob der Weg über
-`sbx env plan` trägt, zeigt Spike 4.
+**Nachtrag (2026-12-02):** Die Entscheidung ist zurückgenommen: Die Freigabe
+läuft doch im Terminal. Grund ist die Vereinfachung gegenüber dem Plan im Modal
+(kein `--force`, kein Fingerprint des Plans, kein Parsen der Textausgabe von
+`sbx`, keine Breitengrenze des Modals). Der Workspace für das Terminal ist ein
+lokaler Workspace im Haupt-Checkout (P2).
+
+**Terminal-Spike (2026-12-02, Paseo 0.18.2, sbx v0.55.0):** Test-Buttons im Modal,
+`sbx env create --clone --name …` über ein Wrapper-Skript (`/bin/sh`) in einem
+Terminal des Haupt-Checkout-Workspaces:
+
+- **Terminal anlegen:** `context.paseo.terminals.create({ workspaceId, cwd,
+  name, command, args })` aus dem Server-Teil startet den Befehl in einem PTY
+  (`TERM=xterm-256color`).
+- **Fokus:** Aus dem Modal findet `useTerminals` den Ref des neuen Terminals,
+  `usePaseo().terminals.ref(ref).focus()` wechselt in Workspace und Tab. Das
+  Modal schließt sich dabei.
+- **Ende erkennen:** Das öffentliche Terminal-Handle liefert weder ein Exit-Event
+  noch einen Exit-Code. Das Wrapper-Skript schreibt den Exit-Code von `sbx` in
+  eine Datei, das Plugin liest sie (im Spike alle 2 s). Ergebnis: 0 nach
+  erfolgreichem `create`, 1 nach Ablehnen des Plans („the plan … was not
+  approved“). Ob das Terminal noch existiert, zeigt `terminals.list({ workspaceId })`.
+  Endet der Prozess, verschwindet der Tab.
+- **Hintergrund:** `context.paseo` aus dem Handler funktioniert auch, nachdem der
+  RPC zurückgekehrt ist. Ein Plugin-Reload oder Daemon-Neustart beendet eine
+  solche Beobachtung aber.
+- **PATH:** Der PTY erbt den PATH des Daemons. Auf dem Testrechner (Paseo-App)
+  enthält er `/opt/homebrew/bin` (`sbx`) und `Paseo.app/Contents/Resources/bin`
+  (`paseo`). Die Login-Shell (`$SHELL -lc`) lieferte dieselben Werkzeuge.
+- **Freigabe:** `sbx` zeigt den vollständigen Plan einschließlich
+  Lifecycle-Befehlen und der Warnung „this plan runs commands on this machine“
+  und fragt „Approve this plan? (y/N)“.
+- **Tab schließen:** Siehe S7.
+
+**Bewertung:** erledigt. Die Freigabe läuft im Terminal.
 
 **Blocker-Potenzial:** niedrig
 
@@ -890,9 +940,16 @@ nötig.
     expliziter PATH überspringt laut `sbx env plan --help` (v0.55.0) die Defaults
     aus `~/.sbxenv.yaml`.
 
-**Bewertung:** geklärt
+**Nachtrag (2026-12-02):** Das Design verwendet `plan` und `create --force` nicht
+mehr. `sbx env create --clone --name …` läuft ohne `--force` und ohne `--no-input`
+in einem Terminal-Tab (P5). Die Freigabe holt `sbx` selbst ein. Damit entfallen das
+Restrisiko zwischen `plan` und `create` und der Fingerprint des Plans aus M12.
+`create` läuft weiterhin im Haupt-Checkout ohne PATH-Argument, damit die Defaults
+aus `~/.sbxenv.yaml` gelten.
 
-**Blocker-Potenzial:** mittel (Sicherheitsabwägung, TTY-Pflicht)
+**Bewertung:** erledigt
+
+**Blocker-Potenzial:** niedrig
 
 ### S5 – Paseo-Daemon dauerhaft in der Sandbox
 
@@ -948,6 +1005,21 @@ aktuellen Versionen steht aus.
   nur über `sbx reset` löschen (docker/sbx-releases#842). Das Paseo-Kit im Spike
   legt ein 2-GB-Volume für `~/.paseo` an. Bei einer Sandbox pro Workspace würden
   diese Volumes sich ansammeln.
+
+**Nachtrag (2026-12-02, Terminal-Spike, sbx v0.55.0):** Verhalten von `create` im
+Terminal bei Abbruch:
+
+- Plan abgelehnt: Exit 1, es entsteht nichts.
+- Tab während der Rückfrage geschlossen: Es entsteht nichts.
+- Tab während `create` geschlossen, nachdem die Sandbox schon in `sbx ls` stand:
+  `sbx` bekommt SIGHUP und räumt **nicht** auf. Eine gestoppte Sandbox bleibt
+  zurück, dazu `refs/sandboxes/<name>/*` im Haupt-Checkout. In `sbx ls --json`
+  unterscheidet sie sich nicht von einer fertigen Sandbox. (Ein Abbruch per
+  `terminateProcess` aus dem Plugin räumt dagegen auf, siehe M12-Plan V4.)
+
+**Entscheidung (2026-12-02):** Das Plugin enthält dafür keine eigene Logik. Paseo
+warnt vor dem Schließen eines laufenden Terminals. Bleibt trotzdem eine Sandbox
+zurück, entfernt die Nutzerin sie selbst mit `sbx rm --force <name>`.
 
 **Bewertung:** geklärt. Ein Kit für paseo-sbx sollte auf Volumes verzichten.
 
@@ -1193,13 +1265,14 @@ Gegenüber dem [Wunschablauf](DESIGN.md#ablauf-beim-anlegen-eines-sbx-workspaces
 ergeben sich diese Punkte:
 
 1. **Einstieg (Schritt 1).** *Entschieden:* eine Action „In Sandbox erstellen“ im
-   Dialog „Neuer Workspace“, mit Plan und Fortschritt in einem Modal (P1).
+   Dialog „Neuer Workspace“, mit Vorprüfung und Auschecken in einem Modal (P1).
 2. **Worktree und Klon (Schritte 2 und 4).** Diese Kombination ist nicht möglich.
    *Entschieden:* Ziel-Branch im Haupt-Checkout auschecken und daraus klonen
    (Ausweg a aus S2). Der schreibgeschützte Mount der Klon-Quelle ist
    akzeptiert (S3).
 3. **Umleiten (Schritt 7).** *Entschieden:* Das Plugin legt den Workspace direkt
-   auf dem Sandbox-Host an. Einen lokalen Workspace gibt es nicht (P2).
+   auf dem Sandbox-Host an. Ein lokaler Workspace im Haupt-Checkout trägt nur das
+   Terminal für das Erstellen der Sandbox (P2, Nachtrag 2026-12-02).
 4. **Archivieren.** Der Auslöser liegt auf dem Sandbox-Daemon, nicht beim Plugin
    auf dem Mac. Es braucht eine Beobachtung über Daemon-Grenzen hinweg (P3).
    *Entschieden:* So akzeptiert. Wie die Beobachtung genau aussieht, wird bei der
@@ -1208,9 +1281,10 @@ ergeben sich diese Punkte:
    ohne eigenes Zutun des Plugins (S6). Im Gegenzug bleibt keine Sandbox gestoppt,
    solange ihr Host aktiv ist (H3). *Entschieden:* So akzeptiert. Die Details
    werden bei der Umsetzung betrachtet.
-6. **Freigabe-Terminal (Schritt 4).** *Entschieden:* kein Terminal. Das Plugin
-   zeigt die Ausgabe von `sbx env plan` im Modal und ruft nach der Bestätigung
-   `sbx env create --force` auf (P5, S4).
+6. **Freigabe-Terminal (Schritt 4).** *Entschieden (2026-12-02, ersetzt die
+   Entscheidung vom 2026-11-25):* Die Freigabe läuft in einem Terminal-Tab im
+   Workspace des Haupt-Checkouts. `sbx env create` läuft dort interaktiv ohne
+   `--force`, das Plugin wartet auf den Exit-Code (P5, S4).
 
 Alle Punkte sind entschieden. Die Punkte 4 und 5 sind als Abweichung akzeptiert
 und werden bei der Umsetzung genauer betrachtet.
@@ -1225,7 +1299,7 @@ Planung der Spikes erfolgt gemeinsam.
 | 1 | ~~**Klon-Strategie**: Trägt Ausweg a aus S2 (Branch im Haupt-Checkout auschecken, mit `--clone` erstellen, Branch zurücksetzen) mit sbx v0.54.1, inklusive Rückweg der Commits über `sandbox-<name>`?~~ **Erledigt (2026-11-26):** Ausweg a trägt, Ergebnisse in S2 | S2, H2 |
 | 2 | **Workspace auf dem Sandbox-Host per Plugin anlegen**: Action im Dialog, `hosts.add` und `hosts.client(id).workspaces.create` aus dem Plugin; Darstellung in der App (Gruppierung, Host-Badge); gibt es einen Weg, direkt in den neuen Workspace zu springen? | P2, P6, H2 |
 | 3 | **Lebenszyklus über Daemon-Grenzen**: Archivieren auf dem Sandbox-Host beobachten (Kandidat: Plugin auf beiden Daemons, Abgleich per SSH, siehe P3), Sandbox entfernen, Host austragen; Routine-Check für Offline-Hosts (siehe H3); verschwinden die Einträge toter Hosts aus der App? | P3, H3, S7 |
-| 4 | **Freigabe über den Plan**: `sbx env plan` ohne TTY aus dem Plugin, Anzeige im Modal, `create --force` danach; Fortschritt per Subscription | P5, S4 |
+| 4 | ~~**Freigabe über den Plan**: `sbx env plan` ohne TTY aus dem Plugin, Anzeige im Modal, `create --force` danach; Fortschritt per Subscription~~ **Ersetzt (2026-12-02):** Freigabe im Terminal, Ergebnisse des Terminal-Spikes in P2, P5 und S7 | P5, S4 |
 | 5 | **Durchstich mit aktuellen Versionen**: Paseo 0.17.4 im Kit, sbx 0.54.1, `ssh -W` über `<name>.sbx`, Verhalten nach Neustart, Versionsabweichung | K1, S5, S6, H5 |
 | 6 | **Agenten-Umgebung**: Nutzungsanzeige, Sprachmodus, Übernahme von Einstellungen | X2, X5, H7 |
 | 7 | **VS Code aus dem Plugin**: eigene Aktion mit `code --remote ssh-remote+…`, Verhalten von Extensions | K2 |
