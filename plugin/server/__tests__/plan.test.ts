@@ -1,6 +1,7 @@
 import { execCommand } from "@getpaseo/plugin/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { planRpc } from "../../shared/sandbox";
+import { planFingerprint } from "../fingerprint";
 import { type PlanInput, type PlanOutput, PLAN_TIMEOUT_MS, runPlan } from "../plan";
 import type { RunCommand } from "../run-command";
 import { createRepo, GIT_TEST_ENV, removeTempDirs, type TestRepo, tempDir } from "./git-repo";
@@ -55,7 +56,11 @@ describe("runPlan: success", () => {
     const repo = createRepo();
     const { run } = succeeding();
 
-    expect(await plan(inputFor(repo), run)).toEqual({ status: "ok", output: PLAN_OUTPUT });
+    expect(await plan(inputFor(repo), run)).toEqual({
+      status: "ok",
+      output: PLAN_OUTPUT,
+      fingerprint: planFingerprint(PLAN_OUTPUT),
+    });
   });
 
   it("runs sbx env plan in the main checkout, without prompts and with the sandbox name", async () => {

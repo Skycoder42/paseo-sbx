@@ -50,7 +50,7 @@ Alle Abnahmen nutzen dieselbe Umgebung, damit Ergebnisse vergleichbar bleiben.
 | **Phase C – SBX-Workspace anlegen** ||||
 | M9 ✅ | Durchstich im Dialog | Die Action „In Sandbox erstellen“ erscheint im Dialog und öffnet ein Modal mit den Dialogwerten. | P1, P4 |
 | M10 ✅ | Vorprüfung | Das Modal zeigt „bereit“ oder einen konkreten Abbruchgrund, ohne etwas zu verändern. | S2 |
-| M11 | Plan und Freigabe | Das Modal zeigt den Plan von `sbx env plan`; nach „Abbrechen“ bleibt der Ziel-Branch ausgecheckt, die Sandbox bleibt unberührt. | P5, S4 |
+| M11 ✅ | Plan und Freigabe | Das Modal zeigt den Plan von `sbx env plan`; nach „Abbrechen“ bleibt der Ziel-Branch ausgecheckt, die Sandbox bleibt unberührt. | P5, S4 |
 | M12 | Sandbox erstellen | Nach der Bestätigung existiert eine Sandbox mit dem Ziel-Branch. | S2, S4 |
 | M13 | Host einbinden | Der Daemon der neuen Sandbox erscheint automatisch als Host in der App. | P6, H1 |
 | M14 | Workspace anlegen | Der SBX-Workspace erscheint unter dem richtigen Projekt und ist benutzbar. **Erster nutzbarer Stand.** | P2, H2 |
@@ -505,7 +505,7 @@ den ersten Abbruchgrund im Klartext:
 
 **Nicht enthalten:** Auschecken, `sbx`-Aufrufe.
 
-### M11 – Plan und Freigabe
+### M11 – Plan und Freigabe ✅
 
 **Ziel:** Die Nutzerin sieht vor jeder Änderung an der Sandbox, was die sbx-env
 auf dem Mac ausführen würde.

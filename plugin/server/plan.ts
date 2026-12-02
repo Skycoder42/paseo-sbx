@@ -1,8 +1,9 @@
 import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
 import { execCommand } from "@getpaseo/plugin/server";
 import type { planRpc } from "../shared/sandbox";
+import { planFingerprint } from "./fingerprint";
 import { git, tryGit } from "./git";
-import { describeFailure, type RunCommand } from "./run-command";
+import { describeFailure, type RunCommand, sbxMessage } from "./run-command";
 
 export type PlanInput = RpcInput<typeof planRpc>;
 export type PlanOutput = RpcOutput<typeof planRpc>;
@@ -57,37 +58,8 @@ async function plan(input: PlanInput, run: RunCommand): Promise<PlanOutput> {
       ["env", "plan", "--clone", "--no-input", "--name", sandboxName],
       { cwd: mainCheckout, timeout: PLAN_TIMEOUT_MS },
     );
-    return { status: "ok", output: stdout };
+    return { status: "ok", output: stdout, fingerprint: planFingerprint(stdout) };
   } catch (error) {
-    return { status: "failed", message: sbxMessage(error) };
+    return { status: "failed", message: sbxMessage(error, PLAN_TIMEOUT_MS) };
   }
-}
-
-/** sbx prints `error: …` on stderr, followed by a `try: …` hint that only fits a terminal. */
-function sbxMessage(error: unknown): string {
-  const raw = typeof error === "object" && error !== null ? field(error, "stderr") : undefined;
-  const stderr = typeof raw === "string" ? raw : "";
-  const message = stderr
-    .split(/\r?\n/)
-    .filter((line) => !line.trimStart().startsWith("try:"))
-    .join("\n")
-    .trim();
-  if (message.length > 0) {
-    return message;
-  }
-  // Keeps the try line, which describeFailure would show as the first line of stderr, out.
-  const withoutStderr =
-    typeof error === "object" && error !== null
-      ? {
-          code: field(error, "code"),
-          killed: field(error, "killed"),
-          signal: field(error, "signal"),
-          message: field(error, "message"),
-        }
-      : error;
-  return describeFailure("sbx", withoutStderr, PLAN_TIMEOUT_MS).message;
-}
-
-function field(value: object, key: string): unknown {
-  return (value as Record<string, unknown>)[key];
 }
