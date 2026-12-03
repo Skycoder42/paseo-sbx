@@ -47,6 +47,14 @@ describe("createCommand", () => {
     expect(result.stdout).toContain("sbx exited with 0. Press Enter to close this terminal.");
   });
 
+  it("sets the tab title before sbx writes anything", () => {
+    const { result } = runWrapper(0, join(tempDir(), "status"), "my-app-main-k3f9");
+
+    expect(
+      result.stdout.startsWith("\u001b]0;[sbx-create] my-app-main-k3f9\u0007fake sbx output\n"),
+    ).toBe(true);
+  });
+
   it("passes a failing exit code on", () => {
     const statusFile = join(tempDir(), "status");
 
@@ -61,10 +69,11 @@ describe("createCommand", () => {
     mkdirSync(dir);
     const statusFile = join(dir, "st$atus");
 
-    const { args } = runWrapper(0, statusFile, "it's $HOME");
+    const { result, args } = runWrapper(0, statusFile, "it's $HOME");
 
     expect(args).toEqual(["env", "create", "--clone", "--name", "it's $HOME"]);
     expect(readFileSync(statusFile, "utf8")).toBe("0\n");
+    expect(result.stdout).toContain("\u001b]0;[sbx-create] it's $HOME\u0007");
   });
 });
 

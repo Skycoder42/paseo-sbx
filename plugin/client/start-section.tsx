@@ -32,13 +32,13 @@ export interface StartSectionProps {
   /** Tells one Continue from the next, so each gets its own start. */
   attempt: number;
   onStale: (message: string) => void;
-  /** Closes the modal once the terminal has the focus. */
+  /** Closes the modal once the app switched to the terminal's workspace. */
   onClose: () => void;
 }
 
 /**
  * Checks out the target after Continue and opens the terminal that creates the sandbox, then
- * focuses that terminal and closes the modal.
+ * switches to that terminal's workspace and closes the modal. Paseo does not select the tab itself.
  */
 export function StartSection({
   styles,
@@ -96,7 +96,8 @@ export function StartSection({
 type Done = Extract<StartOutput, { status: "done" }>;
 
 /**
- * Waits for the new terminal to reach the client state, focuses it once and closes the modal. If
+ * Waits for the new terminal to reach the client state, focuses it once (which switches to its
+ * workspace but does not select the tab) and closes the modal. If
  * it does not show up in time, the modal stays open and names the tab and the workspace.
  */
 function Started({

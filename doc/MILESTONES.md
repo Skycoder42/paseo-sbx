@@ -605,8 +605,10 @@ sieht den Plan dort und gibt ihn frei oder lehnt ihn ab.
   Wrapper-Skript, das `sbx env create --clone --name <name>` im Haupt-Checkout
   aufruft, ohne `--force` und ohne `--no-input`, und den Exit-Code von `sbx` in
   eine Datei schreibt (P5).
-- Das Modal wechselt per `terminals.ref(...).focus()` in den Tab und schließt
-  sich.
+- Das Modal wechselt per `terminals.ref(...).focus()` in den Workspace des
+  Terminals und schließt sich. Den Tab wählt die App dabei nicht aus; er heißt
+  `[sbx-create] <name>`, ebenso ein vom Plugin angelegter Workspace (P5,
+  hingenommen 2026-12-03).
 - Das Plugin wartet im Hintergrund auf den Exit-Code und protokolliert ihn. Das
   ist der Einstieg für M13.
 - Keine eigene Aufräumlogik: Bleibt nach einem Abbruch eine Sandbox zurück,
@@ -622,7 +624,8 @@ sieht den Plan dort und gibt ihn frei oder lehnt ihn ab.
    `local_checkout` an, ohne Setup-Befehle. Mit vorhandenem Workspace entsteht
    kein neuer. Eine erneute Vorprüfung warnt nicht vor dem vom Plugin angelegten
    Workspace, wohl aber vor einem eigenen Workspace der Nutzerin.
-2. Nach „Weiter“ wechselt die App in den Terminal-Tab, das Modal ist geschlossen.
+2. Nach „Weiter“ wechselt die App in den Workspace mit dem Terminal-Tab
+   „[sbx-create] <name>“, das Modal ist geschlossen.
    Das Terminal zeigt den Plan von `sbx` und fragt nach der Freigabe.
 3. Freigabe mit `y` → `sbx ls` zeigt die Sandbox mit dem erwarteten Namen. Das
    Plugin-Log zeigt Exit-Code 0.

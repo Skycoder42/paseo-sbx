@@ -15,7 +15,7 @@ In the app, open **New workspace**, pick a project and click **SBX**. The modal 
 
 **Continue** checks the target branch out in the main checkout. It creates the branch or fast-forwards it to its remote if needed. The plugin never switches back, not even on **Close** or an error. If the repository changed since the check, nothing is checked out and the modal asks you to check again.
 
-Then the plugin opens a terminal tab “[sbx-create] <sandbox>” in a workspace of the main checkout, focuses it and closes the modal. If no workspace works there, it creates one with the same title. In that tab, `sbx env create --clone` shows its plan and asks for your approval. The tab stays open until you press Enter after `sbx` ends. The plugin never removes a sandbox; remove one left over after an abort with `sbx rm --force <name>`.
+Then the plugin opens a terminal tab “[sbx-create] <sandbox>” in a workspace of the main checkout, switches to that workspace and closes the modal. Select the tab there; Paseo does not select it for the plugin. If no workspace works there, it creates one with the same title. In that tab, `sbx env create --clone` shows its plan and asks for your approval. The tab stays open until you press Enter after `sbx` ends. The plugin never removes a sandbox; remove one left over after an abort with `sbx rm --force <name>`.
 
 ## Development
 

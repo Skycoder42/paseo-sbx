@@ -1,0 +1,95 @@
+
+> paseo-sbx@0.1.0 dev:logs
+> scripts/logs.sh
+
+TIME                      STREAM    MESSAGE                                                                                                                                         
+2026-12-03T06:12:44.866Z  stdout    [paseo] Loading plugin                                                                                                                          
+2026-12-03T06:12:45.639Z  stdout    paseo-sbx server started (node v24.20.0)                                                                                                        
+2026-12-03T06:12:45.639Z  stdout    [paseo] Plugin ready                                                                                                                            
+2026-12-03T06:43:55.670Z  stdout    [paseo] Stopping plugin                                                                                                                         
+2026-12-03T06:43:55.670Z  stdout    paseo-sbx server stopped                                                                                                                        
+2026-12-03T06:43:55.677Z  stdout    [paseo] Plugin stopped                                                                                                                          
+2026-12-03T06:43:55.677Z  stdout    [paseo] Loading plugin                                                                                                                          
+2026-12-03T06:43:56.624Z  stdout    paseo-sbx server started (node v24.20.0)                                                                                                        
+2026-12-03T06:43:56.624Z  stdout    [paseo] Plugin ready                                                                                                                            
+2026-12-03T06:44:22.538Z  stdout    paseo-sbx: host.tool-versions called                                                                                                            
+2026-12-03T06:44:22.675Z  stdout    paseo-sbx: repo.preflight /Library/Repos/other/dart_test_tools -> ready                                                                         
+2026-12-03T06:44:28.536Z  stdout    paseo-sbx: repo.preflight /Library/Repos/other/dart_test_tools -> ready                                                                         
+2026-12-03T06:44:28.536Z  stdout    paseo-sbx: sandbox.checkout /Library/Repos/other/dart_test_tools -> done                                                                        
+2026-12-03T06:44:28.630Z  stdout    paseo-sbx: sandbox.start /Library/Repos/other/dart_test_tools -> terminal a5b97a45-69d6-4225-857b-1b179a79f48f in workspace wks_18fdbd11fe553813
+2026-12-03T06:46:24.765Z  stdout    paseo-sbx: sbx env create dart-test-tools-main-167a exited with 0                                                                               
+2026-12-03T06:48:46.220Z  stdout    paseo-sbx: host.tool-versions called                                                                                                            
+2026-12-03T06:48:46.341Z  stdout    paseo-sbx: repo.preflight /Library/Repos/other/dart_test_tools -> ready                                                                         
+2026-12-03T06:52:19.609Z  stdout    paseo-sbx: host.tool-versions called                                                                                                            
+2026-12-03T06:52:19.734Z  stdout    paseo-sbx: repo.preflight /Library/Repos/other/dart_test_tools -> ready                                                                         
+2026-12-03T06:52:23.197Z  stdout    paseo-sbx: repo.preflight /Library/Repos/other/dart_test_tools -> ready                                                                         
+2026-12-03T06:52:23.197Z  stdout    paseo-sbx: sandbox.checkout /Library/Repos/other/dart_test_tools -> done                                                                        
+2026-12-03T06:52:23.255Z  stdout    paseo-sbx: sandbox.start /Library/Repos/other/dart_test_tools -> terminal 618912af-14ee-4b26-9352-b8aa9269f35a in workspace wks_18fdbd11fe553813
+2026-12-03T06:52:33.267Z  stdout    paseo-sbx: sbx env create dart-test-tools-main-b66g exited with 1                                                                               
+2026-12-03T06:53:48.771Z  stdout    paseo-sbx: host.tool-versions called                                                                                                            
+2026-12-03T06:53:48.893Z  stdout    paseo-sbx: repo.preflight /Library/Repos/other/dart_test_tools -> ready                                                                         
+2026-12-03T06:53:50.179Z  stdout    paseo-sbx: repo.preflight /Library/Repos/other/dart_test_tools -> ready                                                                         
+2026-12-03T06:53:50.179Z  stdout    paseo-sbx: sandbox.checkout /Library/Repos/other/dart_test_tools -> done                                                                        
+2026-12-03T06:53:50.237Z  stdout    paseo-sbx: sandbox.start /Library/Repos/other/dart_test_tools -> terminal 5471a506-ea61-43c9-b027-e2a5e9676250 in workspace wks_18fdbd11fe553813
+2026-12-03T06:54:02.245Z  stdout    paseo-sbx: sbx env create dart-test-tools-main-9dx2 exited with 0                                                                               
+2026-12-03T06:58:45.153Z  stdout    paseo-sbx: host.tool-versions called                                                                                                            
+2026-12-03T06:58:45.182Z  stdout    paseo-sbx: repo.preflight /Library/Repos/other/paseo-sbx -> blocked/dirty                                                                       
+2026-12-03T06:58:48.918Z  stdout    paseo-sbx: host.tool-versions called                                                                                                            
+2026-12-03T06:58:49.032Z  stdout    paseo-sbx: repo.preflight /Library/Repos/other/dart_test_tools -> ready                                                                         
+2026-12-03T06:58:49.959Z  stdout    paseo-sbx: repo.preflight /Library/Repos/other/dart_test_tools -> ready                                                                         
+2026-12-03T06:58:49.959Z  stdout    paseo-sbx: sandbox.checkout /Library/Repos/other/dart_test_tools -> done                                                                        
+2026-12-03T06:58:50.018Z  stdout    paseo-sbx: sandbox.start /Library/Repos/other/dart_test_tools -> terminal 2c8cd58d-83f2-4697-94ae-85bc341a34ac in workspace wks_18fdbd11fe553813
+2026-12-03T06:58:56.025Z  stdout    paseo-sbx: sbx env create dart-test-tools-main-rpka: terminal closed without exit code                                                          
+2026-12-03T07:00:39.368Z  stdout    paseo-sbx: host.tool-versions called                                                                                                            
+2026-12-03T07:00:39.485Z  stdout    paseo-sbx: repo.preflight /Library/Repos/other/dart_test_tools -> ready                                                                         
+2026-12-03T07:00:42.559Z  stdout    paseo-sbx: repo.preflight /Library/Repos/other/dart_test_tools -> ready                                                                         
+2026-12-03T07:00:42.559Z  stdout    paseo-sbx: sandbox.checkout /Library/Repos/other/dart_test_tools -> done                                                                        
+2026-12-03T07:00:42.615Z  stdout    paseo-sbx: sandbox.start /Library/Repos/other/dart_test_tools -> terminal bf9581c2-c4bb-4364-a2da-1b163cf71c0f in workspace wks_32f26f9b8670d1b9
+2026-12-03T07:00:50.627Z  stdout    paseo-sbx: sbx env create dart-test-tools-main-jkes exited with 1                                                                               
+2026-12-03T07:01:00.156Z  stdout    paseo-sbx: host.tool-versions called                                                                                                            
+2026-12-03T07:01:00.278Z  stdout    paseo-sbx: repo.preflight /Library/Repos/other/dart_test_tools -> ready                                                                         
+2026-12-03T07:01:01.273Z  stdout    paseo-sbx: repo.preflight /Library/Repos/other/dart_test_tools -> ready                                                                         
+2026-12-03T07:01:01.273Z  stdout    paseo-sbx: sandbox.checkout /Library/Repos/other/dart_test_tools -> done                                                                        
+2026-12-03T07:01:01.331Z  stdout    paseo-sbx: sandbox.start /Library/Repos/other/dart_test_tools -> terminal 7b074051-423f-40b9-9f40-5aee661be354 in workspace wks_32f26f9b8670d1b9
+2026-12-03T07:01:07.338Z  stdout    paseo-sbx: sbx env create dart-test-tools-main-62vr exited with 1                                                                               
+2026-12-03T07:12:00.509Z  stdout    paseo-sbx: host.tool-versions called                                                                                                            
+2026-12-03T07:12:00.631Z  stdout    paseo-sbx: repo.preflight /Library/Repos/other/dart_test_tools -> ready                                                                         
+2026-12-03T07:12:02.094Z  stdout    paseo-sbx: repo.preflight /Library/Repos/other/dart_test_tools -> ready                                                                         
+2026-12-03T07:12:02.094Z  stdout    paseo-sbx: sandbox.checkout /Library/Repos/other/dart_test_tools -> done                                                                        
+2026-12-03T07:12:02.176Z  stdout    paseo-sbx: sandbox.start /Library/Repos/other/dart_test_tools -> terminal 35d37a4f-720b-4bc2-9a59-41704cb3548d in workspace wks_48447245bb9cb8d2
+2026-12-03T07:12:06.181Z  stdout    paseo-sbx: sbx env create dart-test-tools-main-2lb1 exited with 1                                                                               
+2026-12-03T07:12:15.139Z  stdout    paseo-sbx: host.tool-versions called                                                                                                            
+2026-12-03T07:12:15.256Z  stdout    paseo-sbx: repo.preflight /Library/Repos/other/dart_test_tools -> ready                                                                         
+2026-12-03T07:12:16.416Z  stdout    paseo-sbx: repo.preflight /Library/Repos/other/dart_test_tools -> ready                                                                         
+2026-12-03T07:12:16.416Z  stdout    paseo-sbx: sandbox.checkout /Library/Repos/other/dart_test_tools -> done                                                                        
+2026-12-03T07:12:16.474Z  stdout    paseo-sbx: sandbox.start /Library/Repos/other/dart_test_tools -> terminal 8503502c-b7a7-4a3a-89c1-d4a034b759ac in workspace wks_48447245bb9cb8d2
+2026-12-03T07:13:24.571Z  stdout    paseo-sbx: sbx env create dart-test-tools-main-9za2 exited with 1                                                                               
+2026-12-03T07:13:36.939Z  stdout    paseo-sbx: host.tool-versions called                                                                                                            
+2026-12-03T07:13:37.062Z  stdout    paseo-sbx: repo.preflight /Library/Repos/other/dart_test_tools -> ready                                                                         
+2026-12-03T07:13:38.152Z  stdout    paseo-sbx: repo.preflight /Library/Repos/other/dart_test_tools -> ready                                                                         
+2026-12-03T07:13:38.152Z  stdout    paseo-sbx: sandbox.checkout /Library/Repos/other/dart_test_tools -> done                                                                        
+2026-12-03T07:13:38.210Z  stdout    paseo-sbx: sandbox.start /Library/Repos/other/dart_test_tools -> terminal c4246776-7fae-4acd-bef3-5db4f6870405 in workspace wks_48447245bb9cb8d2
+2026-12-03T07:13:50.223Z  stdout    paseo-sbx: sbx env create dart-test-tools-main-f2wi: terminal closed without exit code                                                          
+2026-12-03T11:34:15.691Z  stdout    [paseo] Stopping plugin                                                                                                                         
+2026-12-03T11:34:15.743Z  stdout    paseo-sbx server stopped                                                                                                                        
+2026-12-03T11:34:15.810Z  stdout    [paseo] Plugin stopped                                                                                                                          
+2026-12-03T11:34:15.810Z  stdout    [paseo] Loading plugin                                                                                                                          
+2026-12-03T11:34:16.829Z  stdout    paseo-sbx server started (node v24.20.0)                                                                                                        
+2026-12-03T11:34:16.829Z  stdout    [paseo] Plugin ready                                                                                                                            
+2026-12-03T11:34:46.626Z  stdout    paseo-sbx: host.tool-versions called                                                                                                            
+2026-12-03T11:34:46.757Z  stdout    paseo-sbx: repo.preflight /Library/Repos/other/dart_test_tools -> ready                                                                         
+2026-12-03T11:34:49.462Z  stdout    paseo-sbx: repo.preflight /Library/Repos/other/dart_test_tools -> ready                                                                         
+2026-12-03T11:34:49.462Z  stdout    paseo-sbx: sandbox.checkout /Library/Repos/other/dart_test_tools -> done                                                                        
+2026-12-03T11:34:49.520Z  stdout    paseo-sbx: sandbox.start /Library/Repos/other/dart_test_tools -> terminal 31e55873-86d6-43a5-b8ab-0ae3391e5ea1 in workspace wks_caa159f7c073940c
+2026-12-03T11:35:55.591Z  stdout    paseo-sbx: sbx env create dart-test-tools-main-a7gl exited with 1                                                                               
+2026-12-03T11:36:45.462Z  stdout    [paseo] Stopping plugin                                                                                                                         
+2026-12-03T11:36:45.462Z  stdout    paseo-sbx server stopped                                                                                                                        
+2026-12-03T11:36:45.471Z  stdout    [paseo] Plugin stopped                                                                                                                          
+2026-12-03T11:36:45.471Z  stdout    [paseo] Loading plugin                                                                                                                          
+2026-12-03T11:36:46.453Z  stdout    paseo-sbx server started (node v24.20.0)                                                                                                        
+2026-12-03T11:36:46.454Z  stdout    [paseo] Plugin ready                                                                                                                            
+2026-12-03T11:37:24.841Z  stdout    paseo-sbx: host.tool-versions called                                                                                                            
+2026-12-03T11:37:24.976Z  stdout    paseo-sbx: repo.preflight /Library/Repos/other/dart_test_tools -> ready                                                                         
+2026-12-03T11:37:26.208Z  stdout    paseo-sbx: repo.preflight /Library/Repos/other/dart_test_tools -> ready                                                                         
+2026-12-03T11:37:26.208Z  stdout    paseo-sbx: sandbox.checkout /Library/Repos/other/dart_test_tools -> done                                                                        
+2026-12-03T11:37:26.265Z  stdout    paseo-sbx: sandbox.start /Library/Repos/other/dart_test_tools -> terminal b3b15d04-5781-4115-ad89-fbbd6e1c6da8 in workspace wks_caa159f7c073940c

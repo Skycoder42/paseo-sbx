@@ -252,7 +252,7 @@ paseo-sbx-Plugin (Mac)
    ├─ 3. git checkout <branch>     ── nicht sauber ──► Abbruch
    ├─ 4. sbxenv.yaml vorhanden?    ── nein ──────────► Abbruch
    ├─ 5. Workspace im Haupt-Checkout suchen, sonst anlegen
-   ├─ 6. Terminal-Tab öffnen und fokussieren, Modal schließen
+   ├─ 6. Terminal-Tab öffnen, in seinen Workspace wechseln, Modal schließen
    │       └─ sbx env create --clone ────────► Plan, Freigabe,     Terminal
    │                                           Fortschritt
    ├─ 7. Exit-Code abwarten        ── ≠ 0 ───────────► Ende (Meldung im Terminal)
@@ -428,7 +428,8 @@ Stand 2026-11-25 auf dem Entwicklungsrechner:
 - Kann das Plugin nach dem Anlegen direkt in den neuen SBX-Workspace springen? Die
   Action im Dialog hat keine eigene Navigation (Machbarkeitsprüfung P2). In ein
   Terminal wechseln kann sie aber (`terminals.ref(...).focus()`, Spike
-  2026-12-02). Am Ende des Ablaufs ist das Modal allerdings schon geschlossen.
+  2026-12-02). Das wechselt in den Workspace des Terminals, wählt den Tab aber
+  nicht aus (P5). Am Ende des Ablaufs ist das Modal allerdings schon geschlossen.
 - Wie melden die Schritte 8 bis 10 Fortschritt und Fehler, nachdem das Modal
   geschlossen ist? Kandidaten: weitere Ausgaben im selben Terminal (das
   Wrapper-Skript wartet auf das Plugin) oder Benachrichtigungen des Plugins

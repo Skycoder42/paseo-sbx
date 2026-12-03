@@ -5,12 +5,16 @@
  * watcher polls. The plugin never removes a sandbox, whatever the outcome.
  */
 
+import { sbxCreateLabel } from "../shared/sandbox";
+
 /**
- * Runs `sbx env create --clone` in the terminal's directory, then writes the exit code to `$1`
- * atomically (via `$1.tmp` and `mv`) and keeps the tab open until Enter, so the output stays
+ * Sets the tab title to `$3` (OSC 0: Paseo shows the title the process sets, not the terminal's
+ * `name`), runs `sbx env create --clone` in the terminal's directory, then writes the exit code to
+ * `$1` atomically (via `$1.tmp` and `mv`) and keeps the tab open until Enter, so the output stays
  * readable. The values arrive as positional parameters, so nothing needs quoting.
  */
 const WRAPPER_SCRIPT = [
+  `printf '\\033]0;%s\\007' "$3"`,
   'sbx env create --clone --name "$2"',
   "code=$?",
   `printf '%s\\n' "$code" > "$1.tmp" && mv "$1.tmp" "$1"`,
@@ -26,7 +30,10 @@ export function createCommand(
   sandboxName: string,
 ): { command: "/bin/sh"; args: string[] } {
   // "paseo-sbx" becomes $0, i.e. the name in shell error messages.
-  return { command: "/bin/sh", args: ["-c", WRAPPER_SCRIPT, "paseo-sbx", statusFile, sandboxName] };
+  return {
+    command: "/bin/sh",
+    args: ["-c", WRAPPER_SCRIPT, "paseo-sbx", statusFile, sandboxName, sbxCreateLabel(sandboxName)],
+  };
 }
 
 export type WatchOutcome =

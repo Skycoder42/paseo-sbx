@@ -410,6 +410,30 @@ Terminal des Haupt-Checkout-Workspaces:
   und fragt „Approve this plan? (y/N)“.
 - **Tab schließen:** Siehe S7.
 
+**Nachtrag (2026-12-03, Abnahme M12):** Zwei Abweichungen vom Spike:
+
+- **Fokus wählt den Tab nicht:** `terminals.ref(ref).focus()` (in der App
+  `navigation.openTerminal`) wechselt in den Workspace des Terminals, wählt dort
+  aber nicht den Terminal-Tab. Aktiv bleibt der zuerst geöffnete Tab, zum Beispiel
+  ein Chat. Im Spike fiel das nicht auf, weil das Terminal der einzige Tab war.
+  Ein erneuter `focus()` nach 1 s und 3 s änderte nichts, am Timing liegt es also
+  nicht. Auch wenn der Workspace beim Anlegen schon vorn ist, wird der Tab nicht
+  aktiv. Ein Terminal über „+“ in der Tab-Leiste wird dagegen aktiv. Ein Wechsel
+  in den Workspace ohne Terminal ist aus dem Modal nicht möglich (`openWorkspace`
+  gibt es nur für Seitenleisten-Ansichten, Panels und Screens). Hingenommen
+  (Entscheidung 2026-12-03): Die Nutzerin landet im richtigen Workspace und wählt
+  den Tab selbst. Das Modal schließt sich beim Wechsel von selbst.
+- **Tab-Titel:** Der `name` aus `terminals.create` erscheint nicht in der App. Sie
+  zeigt den `title` des Terminals, und der kommt vom Prozess (zunächst `sh -c …`).
+  Den Titel setzt das Wrapper-Skript deshalb selbst mit der Escape-Sequenz OSC 0
+  (`printf '\033]0;%s\007'`). Das Protokoll kennt zwar `terminal.rename.request`,
+  das SDK bietet dafür aber keine Methode an.
+
+Sonst wie im Spike: Das Terminal erscheint rund 1 s nach „Weiter“ (auf dem Server
+0,1 s nach dem Auschecken). Der Beobachter meldet 0 nach der Freigabe, 1 nach dem
+Ablehnen und „terminal closed without exit code“, wenn der Tab während der
+Rückfrage geschlossen wird.
+
 **Bewertung:** erledigt. Die Freigabe läuft im Terminal.
 
 **Blocker-Potenzial:** niedrig
@@ -444,6 +468,12 @@ ungetestet.
 Workspaces ist das beliebiges JSON, das einen Daemon-Neustart überlebt und in
 jedem Hook-Payload steht. Bei Hosts sind es Strings. Dazu kommen Plugin-Settings
 (`defineSettings`) und eigene Dateien.
+
+**Nachtrag (2026-12-03, Abnahme M12):** `workspaces.create({ source, title,
+metadata })` aus dem Server-Teil legt den Workspace mit der Markierung
+`{ "paseo-sbx": { "role": "terminal" } }` an; der Mac-Daemon (Paseo 0.18.2)
+übernimmt sie. `workspaces.list` liefert sie wieder, die Vorprüfung erkennt daran
+den Workspace des Plugins. `workspaces.ref(id).setTitle(...)` benennt ihn um.
 
 **Bewertung:** geklärt
 
