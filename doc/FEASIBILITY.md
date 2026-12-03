@@ -70,7 +70,7 @@ zeigen (siehe [Spike-Kandidaten](#spike-kandidaten)).
 | P3 | Lebenszyklus-Hooks (Anlegen, Archivieren, Start) | teilweise, Spike nötig | **hoch** |
 | P4 | Host-Prozesse aus dem Plugin starten | geklärt | niedrig |
 | P5 | Terminal-Ansicht für die sbx-Freigabe | erledigt (Freigabe im Terminal, Spike 2026-12-02) | niedrig |
-| P6 | Hosts per Plugin anlegen und entfernen | teilweise | mittel |
+| P6 | Hosts per Plugin anlegen und entfernen | geklärt (`hosts.add` aus dem Plugin, M13) | niedrig |
 | P7 | Zuordnung Workspace ↔ Sandbox speichern | geklärt | niedrig |
 | P8 | Plugins aktiviert | geklärt | niedrig |
 | P9 | Stabilität der Plugin-API | geklärt | mittel |
@@ -467,10 +467,22 @@ austragen?
   `permission_denied` existiert, laut Doku behalten Server-Plugins aber die Rechte
   ihrer Laufzeit.
 
-**Bewertung:** teilweise. Der Mechanismus ist per CLI bewiesen, per Plugin-SDK
-ungetestet.
+**Nachtrag (2026-12-03, Abnahme M13):** `hosts.add` aus dem Server-Teil des
+Plugins funktioniert (Paseo 0.18.2), die CLI ist nicht nötig. Das Plugin trägt
+den Host nur noch über das SDK ein.
 
-**Blocker-Potenzial:** mittel. Im Notfall bleibt die CLI.
+- Der Host erscheint mit `metadata: {"sbx-sandbox": "<name>"}` und Label
+  `<name>` in `paseo host ls --json` und in der App und wird online.
+- `hosts.add` antwortet mit `status: "connecting"`, bevor der Host online ist.
+  Das Plugin fragt deshalb über `hosts.list` nach, bis `online` kommt. Die Dauer
+  bis dahin wurde nicht gemessen; sie lag innerhalb des Timeouts von 30 s.
+- Die Benachrichtigung aus `server.notifications.send` erscheint in der
+  macOS-Mitteilungszentrale als „Sandbox host ready“.
+- Austragen (`hosts.remove`) ist noch nicht umgesetzt (M17).
+
+**Bewertung:** geklärt. Anlegen ist per Plugin-SDK bewiesen.
+
+**Blocker-Potenzial:** niedrig.
 
 ### P7 – Zuordnung Workspace ↔ Sandbox speichern
 

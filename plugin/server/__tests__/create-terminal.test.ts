@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   createCommand,
+  HOST_RESULT_FILE,
+  STATUS_FILE,
   describeOutcome,
   type WatchDeps,
   type WatchOutcome,
@@ -15,65 +17,121 @@ afterEach(() => {
   removeTempDirs();
 });
 
-/** Runs the wrapper with a fake `sbx` first on PATH that records its arguments, one per line. */
-function runWrapper(sbxExitCode: number, statusFile: string, sandboxName: string) {
+/**
+ * Runs the wrapper with a fake `sbx` first on PATH that records its arguments, one per line. A
+ * `hostResult` is written to the status directory before the start, as the plugin would. With
+ * `removeStatusDir`, the fake `sbx` removes the status directory before it exits, as the plugin
+ * does when it stops watching during `sbx env create`.
+ */
+function runWrapper(
+  sbxExitCode: number,
+  statusDir: string,
+  sandboxName: string,
+  {
+    hostResult,
+    hostWaitSeconds = 1,
+    removeStatusDir = false,
+  }: { hostResult?: string; hostWaitSeconds?: number; removeStatusDir?: boolean } = {},
+) {
   const bin = tempDir();
   const argsFile = join(bin, "args.txt");
   const sbx = join(bin, "sbx");
   writeFileSync(
     sbx,
-    `#!/bin/sh\nprintf '%s\\n' "$@" > '${argsFile}'\necho "fake sbx output"\nexit ${sbxExitCode}\n`,
+    `#!/bin/sh\nprintf '%s\\n' "$@" > '${argsFile}'\necho "fake sbx output"\n${removeStatusDir ? 'rm -rf "$STATUS_DIR"\n' : ""}exit ${sbxExitCode}\n`,
   );
   chmodSync(sbx, 0o755);
-  const { command, args } = createCommand(statusFile, sandboxName);
+  if (hostResult !== undefined) {
+    writeFileSync(join(statusDir, HOST_RESULT_FILE), hostResult);
+  }
+  const { command, args } = createCommand(statusDir, sandboxName, hostWaitSeconds);
   const result = spawnSync(command, args, {
-    env: { ...process.env, PATH: `${bin}:${process.env["PATH"] ?? ""}` },
+    env: { ...process.env, PATH: `${bin}:${process.env["PATH"] ?? ""}`, STATUS_DIR: statusDir },
     input: "",
     encoding: "utf8",
   });
   return { result, args: readFileSync(argsFile, "utf8").split("\n").slice(0, -1) };
 }
 
+const HOST_READY = "my-app-main-k3f9 is connected as a Paseo host.\n";
+
 describe("createCommand", () => {
   it("runs sbx env create --clone and writes the exit code atomically", () => {
-    const statusFile = join(tempDir(), "status");
+    const dir = tempDir();
 
-    const { result, args } = runWrapper(0, statusFile, "my-app-main-k3f9");
+    const { result, args } = runWrapper(1, dir, "my-app-main-k3f9");
 
     expect(args).toEqual(["env", "create", "--clone", "--name", "my-app-main-k3f9"]);
-    expect(readFileSync(statusFile, "utf8")).toBe("0\n");
-    expect(existsSync(`${statusFile}.tmp`)).toBe(false);
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain("sbx exited with 0. Press Enter to close this terminal.");
+    expect(readFileSync(join(dir, STATUS_FILE), "utf8")).toBe("1\n");
+    expect(existsSync(join(dir, `${STATUS_FILE}.tmp`))).toBe(false);
+    expect(result.stdout).toContain("sbx exited with 1. Press Enter to close this terminal.");
   });
 
   it("sets the tab title before sbx writes anything", () => {
-    const { result } = runWrapper(0, join(tempDir(), "status"), "my-app-main-k3f9");
+    const { result } = runWrapper(0, tempDir(), "my-app-main-k3f9", { hostResult: HOST_READY });
 
     expect(
       result.stdout.startsWith("\u001b]0;[sbx-create] my-app-main-k3f9\u0007fake sbx output\n"),
     ).toBe(true);
   });
 
-  it("passes a failing exit code on", () => {
-    const statusFile = join(tempDir(), "status");
+  it("prints the plugin's host result and removes the status directory", () => {
+    const dir = tempDir();
 
-    const { result } = runWrapper(3, statusFile, "my-app-main-k3f9");
+    const { result } = runWrapper(0, dir, "my-app-main-k3f9", { hostResult: HOST_READY });
 
-    expect(readFileSync(statusFile, "utf8")).toBe("3\n");
+    expect(result.stdout).toContain(`Waiting for the Paseo daemon in the sandbox…\n${HOST_READY}`);
+    expect(result.stdout).toContain("sbx exited with 0. Press Enter to close this terminal.");
+    expect(existsSync(dir)).toBe(false);
+    expect(result.status).toBe(0);
+  });
+
+  it("gives up waiting after the wait time", () => {
+    const dir = tempDir();
+
+    const { result } = runWrapper(0, dir, "my-app-main-k3f9", { hostWaitSeconds: 1 });
+
+    expect(result.stdout).toContain(
+      "paseo-sbx did not report back within 1 s. Check the host with: paseo host ls",
+    );
+    expect(existsSync(dir)).toBe(false);
+    expect(result.status).toBe(0);
+  });
+
+  it("does not wait for the plugin when sbx failed", () => {
+    const dir = tempDir();
+
+    const { result } = runWrapper(3, dir, "my-app-main-k3f9");
+
+    expect(result.stdout).not.toContain("Waiting for the Paseo daemon");
+    expect(readFileSync(join(dir, STATUS_FILE), "utf8")).toBe("3\n");
     expect(result.status).toBe(3);
   });
 
-  it("passes names and paths with quotes, spaces and $ through unchanged", () => {
-    const dir = join(tempDir(), "with space");
-    mkdirSync(dir);
-    const statusFile = join(dir, "st$atus");
+  it("does not wait when the plugin already stopped watching and removed the directory", () => {
+    const { result } = runWrapper(0, tempDir(), "my-app-main-k3f9", {
+      hostWaitSeconds: 5,
+      removeStatusDir: true,
+    });
 
-    const { result, args } = runWrapper(0, statusFile, "it's $HOME");
+    expect(result.stdout).not.toContain("Waiting for the Paseo daemon");
+    expect(result.stdout).toContain(
+      "paseo-sbx is no longer watching this terminal, so my-app-main-k3f9 was not added as a Paseo host.",
+    );
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+  });
+
+  it("passes names and paths with quotes, spaces and $ through unchanged", () => {
+    const dir = join(tempDir(), "with space", "st$atus");
+    mkdirSync(dir, { recursive: true });
+
+    const { result, args } = runWrapper(0, dir, "it's $HOME", { hostResult: HOST_READY });
 
     expect(args).toEqual(["env", "create", "--clone", "--name", "it's $HOME"]);
-    expect(readFileSync(statusFile, "utf8")).toBe("0\n");
+    expect(result.stdout).toContain(HOST_READY);
     expect(result.stdout).toContain("\u001b]0;[sbx-create] it's $HOME\u0007");
+    expect(existsSync(dir)).toBe(false);
   });
 });
 

@@ -1,9 +1,16 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BaseRef } from "../../shared/preflight";
 import { type StartOutput, startRpc } from "../../shared/sandbox";
-import { createCommand, type WatchOutcome, type watchExitCode } from "../create-terminal";
+import {
+  createCommand,
+  HOST_RESULT_FILE,
+  STATUS_FILE,
+  type WatchOutcome,
+  type watchExitCode,
+} from "../create-terminal";
+import type { connectHost, HostDeps, HostOutcome } from "../host";
 import { type PreflightInput, runPreflight } from "../preflight";
 import { sandboxName } from "../sandbox-name";
 import { runStart, type StartDeps } from "../start";
@@ -34,12 +41,17 @@ async function shownFingerprint(
   return result.fingerprint;
 }
 
-/** Fakes for every dependency; `watch` resolves with `outcome` unless a promise is given. */
+/**
+ * Fakes for every dependency; `watch` resolves with `outcome` unless a promise is given, and
+ * `connectHost` with `hostOutcome`.
+ */
 function fakeDeps(
   overrides: Partial<StartDeps> = {},
   outcome: WatchOutcome | Promise<WatchOutcome> = { kind: "exited", code: 0 },
+  hostOutcome: HostOutcome = { kind: "online" },
 ) {
   const watch = vi.fn<typeof watchExitCode>(() => Promise.resolve(outcome));
+  const connect = vi.fn<typeof connectHost>(() => Promise.resolve(hostOutcome));
   const deps = {
     listWorkspaces: workspacesIn(),
     createWorkspace: vi.fn<CreateWorkspace>(() => Promise.resolve({ id: "ws-new" })),
@@ -49,6 +61,17 @@ function fakeDeps(
     removeDir: vi.fn<StartDeps["removeDir"]>(() => Promise.resolve()),
     setWorkspaceTitle: vi.fn<StartDeps["setWorkspaceTitle"]>(() => Promise.resolve()),
     watch,
+    host: {
+      probeDaemon: vi.fn<HostDeps["probeDaemon"]>(() => Promise.resolve(true)),
+      addHost: vi.fn<HostDeps["addHost"]>(() => Promise.resolve({ registrationId: "hst_1" })),
+      hostStatus: vi.fn<HostDeps["hostStatus"]>(() =>
+        Promise.resolve({ status: "online", error: null }),
+      ),
+    },
+    notify: vi.fn<StartDeps["notify"]>(() =>
+      Promise.resolve({ status: "sent", notificationId: "n-1" }),
+    ),
+    connectHost: connect,
     signal: new AbortController().signal,
     ...overrides,
   } satisfies StartDeps;
@@ -109,7 +132,7 @@ describe("runStart", () => {
       workspaceId: "ws-new",
       cwd: repo.path,
       name: `[sbx-create] ${name}`,
-      ...createCommand(join(STATUS_DIR, "exit-code"), name),
+      ...createCommand(STATUS_DIR, name),
     });
   });
 
@@ -216,13 +239,13 @@ describe("runStart", () => {
 
   it("logs the outcome and removes the status directory once the watcher ends", async () => {
     const repo = createRepo();
-    const deps = fakeDeps();
+    const deps = fakeDeps({}, { kind: "exited", code: 1 });
     const name = sandboxName(basename(repo.path), "main", fixed);
 
     await start(repo, deps);
 
     await vi.waitFor(() => expect(deps.removeDir).toHaveBeenCalledWith(STATUS_DIR));
-    expect(logSpy).toHaveBeenCalledWith(`paseo-sbx: sbx env create ${name} exited with 0`);
+    expect(logSpy).toHaveBeenCalledWith(`paseo-sbx: sbx env create ${name} exited with 1`);
     expect(deps.watch).toHaveBeenCalledWith(expect.anything(), deps.signal);
   });
 
@@ -246,7 +269,7 @@ describe("runStart", () => {
     await start(repo, deps);
 
     const watchDeps = vi.mocked(deps.watch).mock.calls[0]?.[0];
-    writeFileSync(join(dir, "exit-code"), "0\n");
+    writeFileSync(join(dir, STATUS_FILE), "0\n");
     expect(await watchDeps?.readStatus()).toBe("0\n");
     expect(watchDeps?.now()).toBeGreaterThan(0);
     await expect(watchDeps?.sleep(1, new AbortController().signal)).resolves.toBeUndefined();
@@ -256,7 +279,7 @@ describe("runStart", () => {
   it("passes other read errors of the status file on to the watcher", async () => {
     const repo = createRepo();
     const dir = tempDir();
-    mkdirSync(join(dir, "exit-code"));
+    mkdirSync(join(dir, STATUS_FILE));
     const deps = fakeDeps({ makeStatusDir: () => Promise.resolve(dir) });
 
     await start(repo, deps);
@@ -268,7 +291,7 @@ describe("runStart", () => {
   it("logs and swallows a failing removal of the status directory", async () => {
     const repo = createRepo();
     const error = new Error("busy");
-    const deps = fakeDeps({ removeDir: () => Promise.reject(error) });
+    const deps = fakeDeps({ removeDir: () => Promise.reject(error) }, { kind: "exited", code: 1 });
 
     await start(repo, deps);
 
@@ -284,5 +307,135 @@ describe("runStart", () => {
     expect(await start(repo, deps)).toMatchObject({ status: "done" });
     expect(deps.watch).toHaveBeenCalled();
     expect(deps.removeDir).not.toHaveBeenCalled();
+  });
+});
+
+describe("connecting the host", () => {
+  it("connects the host after sbx succeeded and reports it in the terminal and as a notification", async () => {
+    const repo = createRepo();
+    const dir = tempDir();
+    const deps = fakeDeps({ makeStatusDir: () => Promise.resolve(dir) });
+
+    const result = await start(repo, deps);
+    const name = result.status === "done" ? result.sandboxName : "";
+
+    await vi.waitFor(() => expect(deps.notify).toHaveBeenCalled());
+    expect(readFileSync(join(dir, HOST_RESULT_FILE), "utf8")).toBe(
+      `${name} is connected as a Paseo host.\n`,
+    );
+    expect(existsSync(join(dir, `${HOST_RESULT_FILE}.tmp`))).toBe(false);
+    expect(deps.notify).toHaveBeenCalledWith({
+      title: "Sandbox host ready",
+      body: `${name} is connected as a Paseo host.`,
+      key: `host-${name}`,
+    });
+    expect(logSpy).toHaveBeenCalledWith(`paseo-sbx: host ${name}: online`);
+    expect(deps.removeDir).not.toHaveBeenCalled();
+  });
+
+  it("gives connectHost the host dependencies, a real clock and the plugin's signal", async () => {
+    const repo = createRepo();
+    const deps = fakeDeps({ makeStatusDir: () => Promise.resolve(tempDir()) });
+    const name = sandboxName(basename(repo.path), "main", fixed);
+
+    await start(repo, deps);
+
+    await vi.waitFor(() => expect(deps.connectHost).toHaveBeenCalled());
+    const [calledName, hostDeps, signal] = vi.mocked(deps.connectHost).mock.calls[0] ?? [];
+    expect(calledName).toBe(name);
+    expect(signal).toBe(deps.signal);
+    expect(hostDeps?.probeDaemon).toBe(deps.host.probeDaemon);
+    expect(hostDeps?.addHost).toBe(deps.host.addHost);
+    expect(hostDeps?.hostStatus).toBe(deps.host.hostStatus);
+    expect(hostDeps?.now()).toBeGreaterThan(0);
+    await expect(hostDeps?.sleep(1000, AbortSignal.abort())).rejects.toThrow("aborted");
+  });
+
+  it("writes the terminal text but sends no notification when the plugin stopped", async () => {
+    const repo = createRepo();
+    const dir = tempDir();
+    const deps = fakeDeps(
+      { makeStatusDir: () => Promise.resolve(dir) },
+      { kind: "exited", code: 0 },
+      { kind: "aborted" },
+    );
+
+    await start(repo, deps);
+
+    await vi.waitFor(() => expect(existsSync(join(dir, HOST_RESULT_FILE))).toBe(true));
+    expect(readFileSync(join(dir, HOST_RESULT_FILE), "utf8")).toContain("paseo-sbx stopped");
+    expect(deps.notify).not.toHaveBeenCalled();
+  });
+
+  it.each<WatchOutcome>([
+    { kind: "exited", code: 1 },
+    { kind: "terminal-closed" },
+    { kind: "timed-out" },
+    { kind: "aborted" },
+  ])("does not connect a host when the watcher reports %j", async (outcome) => {
+    const repo = createRepo();
+    const deps = fakeDeps({}, outcome);
+
+    await start(repo, deps);
+
+    await vi.waitFor(() => expect(deps.removeDir).toHaveBeenCalledWith(STATUS_DIR));
+    expect(deps.connectHost).not.toHaveBeenCalled();
+    expect(deps.notify).not.toHaveBeenCalled();
+  });
+
+  it("logs a host result that cannot be written", async () => {
+    const repo = createRepo();
+    const missing = join(tempDir(), "gone");
+    const deps = fakeDeps({ makeStatusDir: () => Promise.resolve(missing) });
+
+    await start(repo, deps);
+
+    await vi.waitFor(() => expect(deps.notify).toHaveBeenCalled());
+    expect(console.error).toHaveBeenCalledWith(
+      `paseo-sbx: writing the host result to ${missing} failed`,
+      expect.objectContaining({ code: "ENOENT" }),
+    );
+    expect(deps.removeDir).not.toHaveBeenCalled();
+  });
+
+  it.each(["rate_limited", "deduplicated"] as const)(
+    "logs a notification that was not shown (%s)",
+    async (status) => {
+      const repo = createRepo();
+      const deps = fakeDeps({
+        makeStatusDir: () => Promise.resolve(tempDir()),
+        notify: () => Promise.resolve({ status }),
+      });
+
+      const result = await start(repo, deps);
+      const name = result.status === "done" ? result.sandboxName : "";
+
+      await vi.waitFor(() =>
+        expect(console.error).toHaveBeenCalledWith(
+          `paseo-sbx: notification for ${name} not shown: ${status}`,
+        ),
+      );
+    },
+  );
+
+  it("logs a failing notification", async () => {
+    const repo = createRepo();
+    const dir = tempDir();
+    const error = new Error("rate limited");
+    const deps = fakeDeps({
+      makeStatusDir: () => Promise.resolve(dir),
+      notify: () => Promise.reject(error),
+    });
+
+    const result = await start(repo, deps);
+    const name = result.status === "done" ? result.sandboxName : "";
+
+    await vi.waitFor(() =>
+      expect(console.error).toHaveBeenCalledWith(
+        `paseo-sbx: sending the notification for ${name} failed`,
+        error,
+      ),
+    );
+    expect(existsSync(join(dir, HOST_RESULT_FILE))).toBe(true);
   });
 });

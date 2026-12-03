@@ -17,6 +17,8 @@ In the app, open **New workspace**, pick a project and click **SBX**. The modal 
 
 Then the plugin opens a terminal tab “[sbx-create] <sandbox>” in a workspace of the main checkout, switches to that workspace and closes the modal. Select the tab there; Paseo does not select it for the plugin. If no workspace works there, it creates one with the same title. In that tab, `sbx env create --clone` shows its plan and asks for your approval. The tab stays open until you press Enter after `sbx` ends. The plugin never removes a sandbox; remove one left over after an abort with `sbx rm --force <name>`.
 
+If `sbx env create` succeeds, the plugin waits up to 120 s for the Paseo daemon in the sandbox to answer, adds it as a Paseo host `ssh://<sandbox>.sbx` (label and metadata `sbx-sandbox` set to the sandbox name) and waits until the host is online. The tab shows “Waiting for the Paseo daemon in the sandbox…” and then the result; a notification reports it as well. If the daemon does not answer, for example because the sandbox has no Paseo kit, the message names `sbx rm --force <name>`. If `sbx` fails or you reject its plan, the plugin does nothing more.
+
 ## Development
 
 Requires Node 24 and `jq`.

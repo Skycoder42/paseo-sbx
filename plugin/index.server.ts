@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
+import { probeSandboxDaemon } from "./server/host";
 import { runPreflight } from "./server/preflight";
 import { runStart } from "./server/start";
 import { getToolVersions } from "./server/tool-versions";
@@ -31,6 +32,18 @@ export default function contribute(server: PluginServerContext) {
       setWorkspaceTitle: async (workspaceId, title) => {
         await context.paseo.workspaces.ref(workspaceId).setTitle(title);
       },
+      host: {
+        probeDaemon: (sandboxName) => probeSandboxDaemon(sandboxName),
+        addHost: (host) => context.paseo.hosts.add(host),
+        hostStatus: async (registrationId) => {
+          const { hosts } = await context.paseo.hosts.list();
+          const host = hosts.find((entry) => entry.registrationId === registrationId);
+          return host === undefined
+            ? null
+            : { status: host.status, error: host.error?.message ?? null };
+        },
+      },
+      notify: (notification) => server.notifications.send(notification),
       signal: stopped.signal,
     }),
   );

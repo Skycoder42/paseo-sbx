@@ -1,23 +1,55 @@
 /**
  * The command the sandbox terminal runs, and the watcher that learns how it ended.
  *
- * Paseo's terminal API reports no exit code, so the wrapper writes it to a status file that the
- * watcher polls. The plugin never removes a sandbox, whatever the outcome.
+ * Paseo's terminal API reports no exit code, so the wrapper writes it to a file in a status
+ * directory that the watcher polls. After exit code 0 the plugin adds the sandbox as a host and
+ * writes the result to a second file there, which the wrapper waits for and prints. The status
+ * directory is removed by the wrapper after exit code 0, once it printed the result or gave up
+ * waiting, so the plugin cannot remove it before the wrapper read it; after any other ending the
+ * plugin removes it. The plugin never removes a sandbox, whatever the outcome.
  */
 
 import { sbxCreateLabel } from "../shared/sandbox";
 
+/** The file in the status directory that receives the exit code of `sbx env create`. */
+export const STATUS_FILE = "exit-code";
+/** The file in the status directory that receives the plugin's host result for the terminal. */
+export const HOST_RESULT_FILE = "host-result";
+/** How long the terminal waits for the plugin after sbx succeeded. */
+export const HOST_WAIT_SECONDS = 240;
+
 /**
  * Sets the tab title to `$3` (OSC 0: Paseo shows the title the process sets, not the terminal's
  * `name`), runs `sbx env create --clone` in the terminal's directory, then writes the exit code to
- * `$1` atomically (via `$1.tmp` and `mv`) and keeps the tab open until Enter, so the output stays
- * readable. The values arrive as positional parameters, so nothing needs quoting.
+ * `$1/exit-code` atomically (via a `.tmp` file and `mv`). After exit code 0 it waits up to `$4`
+ * seconds for `$1/host-result`, prints it and removes `$1`; if `$1` is already gone, the plugin
+ * stopped watching (e.g. a reload during `sbx env create`) and nobody will answer. Then it keeps the tab open until
+ * Enter, so the output stays readable. The values arrive as positional parameters, so nothing
+ * needs quoting.
  */
 const WRAPPER_SCRIPT = [
   `printf '\\033]0;%s\\007' "$3"`,
   'sbx env create --clone --name "$2"',
   "code=$?",
-  `printf '%s\\n' "$code" > "$1.tmp" && mv "$1.tmp" "$1"`,
+  `printf '%s\\n' "$code" 2>/dev/null > "$1/${STATUS_FILE}.tmp" && mv "$1/${STATUS_FILE}.tmp" "$1/${STATUS_FILE}"`,
+  'if [ "$code" -eq 0 ] && [ ! -d "$1" ]; then',
+  "  echo",
+  '  echo "paseo-sbx is no longer watching this terminal, so $2 was not added as a Paseo host."',
+  'elif [ "$code" -eq 0 ]; then',
+  "  echo",
+  "  echo 'Waiting for the Paseo daemon in the sandbox…'",
+  "  waited=0",
+  `  while [ ! -f "$1/${HOST_RESULT_FILE}" ] && [ "$waited" -lt "$4" ]; do`,
+  "    sleep 1",
+  "    waited=$((waited + 1))",
+  "  done",
+  `  if [ -f "$1/${HOST_RESULT_FILE}" ]; then`,
+  `    cat "$1/${HOST_RESULT_FILE}"`,
+  "  else",
+  '    echo "paseo-sbx did not report back within $4 s. Check the host with: paseo host ls"',
+  "  fi",
+  '  rm -rf "$1"',
+  "fi",
   "echo",
   'echo "sbx exited with $code. Press Enter to close this terminal."',
   "read -r _",
@@ -26,13 +58,22 @@ const WRAPPER_SCRIPT = [
 
 /** The command and arguments for the terminal that creates the sandbox. */
 export function createCommand(
-  statusFile: string,
+  statusDir: string,
   sandboxName: string,
+  hostWaitSeconds = HOST_WAIT_SECONDS,
 ): { command: "/bin/sh"; args: string[] } {
   // "paseo-sbx" becomes $0, i.e. the name in shell error messages.
   return {
     command: "/bin/sh",
-    args: ["-c", WRAPPER_SCRIPT, "paseo-sbx", statusFile, sandboxName, sbxCreateLabel(sandboxName)],
+    args: [
+      "-c",
+      WRAPPER_SCRIPT,
+      "paseo-sbx",
+      statusDir,
+      sandboxName,
+      sbxCreateLabel(sandboxName),
+      String(hostWaitSeconds),
+    ],
   };
 }
 

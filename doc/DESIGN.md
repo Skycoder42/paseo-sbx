@@ -231,17 +231,31 @@ Deshalb funktionieren Agenten, Terminals, Dateien und Git dort ohne Sonderlogik
      (`sbx rm --force <name>`). Das Plugin enthält dafür **keine eigene Logik**
      (festgelegt 2026-12-02).
 8. **Paseo-Daemon in der Sandbox starten.** In der Sandbox startet ein Paseo-Daemon.
-   Das Plugin wartet, bis er antwortet.
+   Das Plugin wartet bis zu 120 s, bis er antwortet
+   (`sbx exec <name> paseo daemon status --json`). Antwortet er nicht, meldet es
+   einen Fehler mit dem Befehl zum Entfernen (`sbx rm --force <name>`) und
+   entfernt die Sandbox nicht selbst.
 9. **Daemon als Host einbinden.** Das Plugin hinterlegt diesen Daemon automatisch
-   per SSH als neuen Paseo-Host (`ssh://<name>.sbx`).
+   per SSH als neuen Paseo-Host (`ssh://<name>.sbx`, Metadaten
+   `sbx-sandbox: <name>`) über `hosts.add` aus dem SDK und wartet, bis er online
+   ist.
 10. **Workspace auf dem Sandbox-Host anlegen.** Über diesen Host legt das Plugin
     einen Workspace für das Repository in der Sandbox an. Der Klon liegt dort unter
     demselben Pfad wie auf dem Mac. Die App zeigt den Workspace unter demselben
     Projekt wie die übrigen Workspaces.
 
-Ab diesem Punkt arbeitet man im SBX-Workspace wie in jedem anderen Workspace. Wie
-die Schritte 8 bis 10 ihren Fortschritt und Fehler melden, nachdem das Modal
-geschlossen ist, ist noch offen (siehe [Offene Fragen](#offene-fragen)).
+Ab diesem Punkt arbeitet man im SBX-Workspace wie in jedem anderen Workspace.
+
+**Fortschritt nach dem Modal (festgelegt 2026-12-03, M13):** beides, Terminal und
+Benachrichtigung.
+
+- Nach Exit-Code 0 schreibt das Wrapper-Skript im Terminal „Waiting for the Paseo
+  daemon in the sandbox…“ und wartet bis zu 240 s auf das Ergebnis des Plugins.
+  Dann gibt es das Ergebnis aus, etwa „… is connected as a Paseo host.“ oder die
+  Fehlermeldung mit `sbx rm --force <name>`.
+- Zusätzlich schickt das Plugin eine Benachrichtigung bei Erfolg und bei Fehler
+  (`server.notifications`). Bei abgelehntem oder fehlgeschlagenem `create` kommt
+  keine, denn die Meldung steht schon im Terminal.
 
 ```
 Paseo-App, Dialog „Neuer Workspace“
@@ -256,8 +270,9 @@ paseo-sbx-Plugin (Mac)
    │       └─ sbx env create --clone ────────► Plan, Freigabe,     Terminal
    │                                           Fortschritt
    ├─ 7. Exit-Code abwarten        ── ≠ 0 ───────────► Ende (Meldung im Terminal)
-   ├─ 8. warten, bis der Paseo-Daemon in der Sandbox antwortet     Hintergrund
-   ├─ 9. Daemon per SSH als Paseo-Host hinterlegen
+   ├─ 8. warten, bis der Paseo-Daemon in der Sandbox antwortet     Hintergrund,
+   ├─ 9. Daemon per SSH als Paseo-Host hinterlegen ──► Ergebnis    Terminal und
+   │                                                               Benachrichtigung
    └─ 10. Workspace auf diesem Host anlegen ─────────► fertig
                  │
                  ▼
@@ -430,10 +445,6 @@ Stand 2026-11-25 auf dem Entwicklungsrechner:
   Terminal wechseln kann sie aber (`terminals.ref(...).focus()`, Spike
   2026-12-02). Das wechselt in den Workspace des Terminals, wählt den Tab aber
   nicht aus (P5). Am Ende des Ablaufs ist das Modal allerdings schon geschlossen.
-- Wie melden die Schritte 8 bis 10 Fortschritt und Fehler, nachdem das Modal
-  geschlossen ist? Kandidaten: weitere Ausgaben im selben Terminal (das
-  Wrapper-Skript wartet auf das Plugin) oder Benachrichtigungen des Plugins
-  (`server.notifications`). Wird in M13 entschieden.
 - Was passiert beim Archivieren mit Commits in der Sandbox, die weder gepusht noch
   über `sandbox-<name>` geholt wurden? `sbx rm` löscht sie nach einer Warnung.
   Geholte Branches bleiben unter `refs/sandboxes/<name>/*` im Host-Repo erhalten

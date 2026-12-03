@@ -3,7 +3,7 @@
 > Schneidet die Umsetzung von [DESIGN.md](DESIGN.md) in kleine, prüfbare Schritte.
 > Grundlage sind die Ergebnisse der [Machbarkeitsprüfung](FEASIBILITY.md).
 
-Stand: 2026-12-02
+Stand: 2026-12-03
 
 ## Regeln für jeden Meilenstein
 
@@ -53,7 +53,7 @@ Alle Abnahmen nutzen dieselbe Umgebung, damit Ergebnisse vergleichbar bleiben.
 | M11 ✅ | Plan und Freigabe | Das Modal zeigt den Plan von `sbx env plan`; nach „Abbrechen“ bleibt der Ziel-Branch ausgecheckt, die Sandbox bleibt unberührt. | P5, S4 |
 | M11.5 ✅ | Rückbau Plan im Modal | Plan-Anzeige und `create` im Modal (M11, erster Entwurf von M12) sind entfernt; nach „Weiter“ endet der Ablauf mit dem Auschecken. | P5, S4 |
 | M12 ✅ | Sandbox im Terminal erstellen | Nach „Weiter“ gibt die Nutzerin den Plan in einem Terminal-Tab frei; danach existiert eine Sandbox mit dem Ziel-Branch. | P2, P5, S4, S7 |
-| M13 | Host einbinden | Der Daemon der neuen Sandbox erscheint automatisch als Host in der App. | P6, H1 |
+| M13 ✅ | Host einbinden | Der Daemon der neuen Sandbox erscheint automatisch als Host in der App. | P6, H1 |
 | M14 | Workspace anlegen | Der SBX-Workspace erscheint unter dem richtigen Projekt und ist benutzbar. **Erster nutzbarer Stand.** | P2, H2 |
 | **Phase D – Lebenszyklus** ||||
 | M15 | Neustart | Nach einem Neustart von Mac oder Paseo ist der SBX-Workspace ohne Handgriff wieder nutzbar. | S6, H3 |
@@ -643,7 +643,7 @@ sieht den Plan dort und gibt ihn frei oder lehnt ihn ab.
 Abbruch (bewusst nie), Fortsetzen nach einem Plugin-Reload oder Daemon-Neustart
 während `create`.
 
-### M13 – Host einbinden
+### M13 – Host einbinden ✅
 
 **Ziel:** Der Daemon in der Sandbox wird automatisch zum Paseo-Host.
 
@@ -672,6 +672,11 @@ während `create`.
    Entfernen, kein Host in `paseo host ls`.
 5. `create` abgelehnt oder fehlgeschlagen (Exit-Code ≠ 0) → das Plugin wartet
    nicht auf einen Daemon und trägt keinen Host ein.
+
+**Ergebnis (2026-12-03):** Abnahme 1–5 bestanden. `hosts.add` aus dem Plugin
+reicht, die CLI als Rückfallweg ist deshalb nicht eingebaut (P6). Fortschritt
+und Fehler erscheinen im Terminal und als Benachrichtigung (Design, Schritte
+8–9).
 
 **Nicht enthalten:** Workspace auf dem Host.
 
