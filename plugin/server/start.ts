@@ -1,7 +1,11 @@
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { execCommand, type PluginNotificationSendResult } from "@getpaseo/plugin/server";
+import {
+  execCommand,
+  type PluginNotificationSendInput,
+  type PluginNotificationSendResult,
+} from "@getpaseo/plugin/server";
 import { sbxCreateLabel, type StartInput, type StartOutput } from "../shared/sandbox";
 import { runCheckout } from "./checkout";
 import {
@@ -11,9 +15,14 @@ import {
   STATUS_FILE,
   watchExitCode,
 } from "./create-terminal";
-import { connectHost, describeHostOutcome, type HostDeps } from "./host";
+import { connectHost, describeHostOutcome, type HostDeps, type HostReport } from "./host";
 import type { RunCommand } from "./run-command";
 import { randomSuffix } from "./sandbox-name";
+import {
+  describeWorkspaceOutcome,
+  type SandboxWorkspaceDeps,
+  setUpSandboxWorkspace,
+} from "./sandbox-workspace";
 import { type CreateWorkspace, ensureCheckoutWorkspace, type ListWorkspaces } from "./workspaces";
 
 export interface StartDeps {
@@ -36,13 +45,15 @@ export interface StartDeps {
   watch?: typeof watchExitCode;
   /** Adds the sandbox as a host after `sbx env create` succeeded. */
   host: Omit<HostDeps, "sleep" | "now">;
-  notify(notification: {
-    title: string;
-    body: string;
-    key: string;
-  }): Promise<PluginNotificationSendResult>;
+  notify(
+    notification: Pick<PluginNotificationSendInput, "title" | "body" | "open"> & { key: string },
+  ): Promise<PluginNotificationSendResult>;
   /** Replaceable for tests, like `watch`. */
   connectHost?: typeof connectHost;
+  /** Creates the sandbox's workspace on its host once the host is online. */
+  workspace: SandboxWorkspaceDeps;
+  /** Replaceable for tests, like `watch`. */
+  setUpWorkspace?: typeof setUpSandboxWorkspace;
   /** Aborts when the plugin stops; ends the watcher. */
   signal: AbortSignal;
 }
@@ -50,8 +61,8 @@ export interface StartDeps {
 /**
  * Checks out the target like `runCheckout`, then opens a terminal in the main checkout that runs
  * `sbx env create --clone`. Returns once the terminal is open; a watcher started in the
- * background logs how it ended and, after exit code 0, adds the sandbox as a host. The plugin never
- * removes a sandbox. Never throws.
+ * background logs how it ended and, after exit code 0, adds the sandbox as a host and creates its
+ * workspace. The plugin never removes a sandbox. Never throws.
  */
 export async function runStart(
   input: StartInput,
@@ -87,7 +98,14 @@ export async function runStart(
       ...createCommand(statusDir, sandboxName),
     });
     // Not awaited: the RPC answers once the terminal is open. The watcher never throws.
-    void watchAndLog(deps, statusDir, statusFile, sandboxName, workspace.id, terminal.id);
+    void watchAndLog(deps, {
+      statusDir,
+      statusFile,
+      sandboxName,
+      mainCheckout,
+      workspaceId: workspace.id,
+      terminalId: terminal.id,
+    });
     console.log(
       `paseo-sbx: sandbox.start ${input.rootPath} -> terminal ${terminal.id} in workspace ${workspace.id}`,
     );
@@ -115,16 +133,27 @@ const now = () => Date.now();
 
 /**
  * Watches the terminal until it ends and logs the outcome. After exit code 0 it adds the sandbox
- * as a host and reports the result to the wrapper and as a notification; the wrapper then removes
- * the status directory. After any other outcome it removes the status directory itself.
+ * as a host, creates its workspace and reports the result to the wrapper and as a notification;
+ * the wrapper then removes the status directory. After any other outcome it removes the status
+ * directory itself.
  */
 async function watchAndLog(
   deps: StartDeps,
-  statusDir: string,
-  statusFile: string,
-  sandboxName: string,
-  workspaceId: string,
-  terminalId: string,
+  {
+    statusDir,
+    statusFile,
+    sandboxName,
+    mainCheckout,
+    workspaceId,
+    terminalId,
+  }: {
+    statusDir: string;
+    statusFile: string;
+    sandboxName: string;
+    mainCheckout: string;
+    workspaceId: string;
+    terminalId: string;
+  },
 ): Promise<void> {
   const watch = deps.watch ?? watchExitCode;
   const outcome = await watch(
@@ -144,22 +173,23 @@ async function watchAndLog(
   );
   console.log(`paseo-sbx: ${describeOutcome(sandboxName, outcome)}`);
   if (outcome.kind === "exited" && outcome.code === 0) {
-    await connectAndReport(deps, statusDir, sandboxName);
+    await connectAndReport(deps, statusDir, sandboxName, mainCheckout);
   } else {
     await removeQuietly(deps, statusDir);
   }
 }
 
-/** Adds the sandbox as a host, then logs, writes and sends the result. Never throws. */
+/**
+ * Adds the sandbox as a host and, once it is online, creates its workspace; then logs, writes and
+ * sends the result. Never throws.
+ */
 async function connectAndReport(
   deps: StartDeps,
   statusDir: string,
   sandboxName: string,
+  mainCheckout: string,
 ): Promise<void> {
-  const connect = deps.connectHost ?? connectHost;
-  const outcome = await connect(sandboxName, { ...deps.host, sleep, now }, deps.signal);
-  const report = describeHostOutcome(sandboxName, outcome);
-  console.log(`paseo-sbx: ${report.log}`);
+  const { report, open } = await connectAndCreate(deps, sandboxName, mainCheckout);
   const resultFile = join(statusDir, HOST_RESULT_FILE);
   try {
     // Atomic, so the wrapper never prints half a result.
@@ -170,7 +200,11 @@ async function connectAndReport(
   }
   if (report.notification !== null) {
     try {
-      const sent = await deps.notify({ ...report.notification, key: `host-${sandboxName}` });
+      const sent = await deps.notify({
+        ...report.notification,
+        key: `host-${sandboxName}`,
+        ...(open === undefined ? {} : { open }),
+      });
       if (sent.status !== "sent") {
         console.error(`paseo-sbx: notification for ${sandboxName} not shown: ${sent.status}`);
       }
@@ -178,6 +212,36 @@ async function connectAndReport(
       console.error(`paseo-sbx: sending the notification for ${sandboxName} failed`, error);
     }
   }
+}
+
+/** Connects the host, then creates the workspace; logs each step and returns the final report. */
+async function connectAndCreate(
+  deps: StartDeps,
+  sandboxName: string,
+  mainCheckout: string,
+): Promise<{ report: HostReport; open?: PluginNotificationSendInput["open"] }> {
+  const connect = deps.connectHost ?? connectHost;
+  const outcome = await connect(sandboxName, { ...deps.host, sleep, now }, deps.signal);
+  const hostReport = describeHostOutcome(sandboxName, outcome);
+  console.log(`paseo-sbx: ${hostReport.log}`);
+  if (outcome.kind !== "online") {
+    return { report: hostReport };
+  }
+  if (deps.signal.aborted) {
+    const stopped = describeHostOutcome(sandboxName, { kind: "aborted" });
+    console.log(`paseo-sbx: ${stopped.log}`);
+    return { report: stopped };
+  }
+  const setUp = deps.setUpWorkspace ?? setUpSandboxWorkspace;
+  const created = await setUp(
+    { sandboxName, serverId: outcome.serverId, mainCheckout },
+    deps.workspace,
+  );
+  const report = describeWorkspaceOutcome(sandboxName, created);
+  console.log(`paseo-sbx: ${report.log}`);
+  return created.kind === "created"
+    ? { report, open: { type: "workspace", workspaceId: created.workspaceId } }
+    : { report };
 }
 
 /** A wrong title is cosmetic, so a failing rename does not stop the sandbox. */

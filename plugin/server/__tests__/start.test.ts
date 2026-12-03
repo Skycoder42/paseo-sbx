@@ -13,6 +13,7 @@ import {
 import type { connectHost, HostDeps, HostOutcome } from "../host";
 import { type PreflightInput, runPreflight } from "../preflight";
 import { sandboxName } from "../sandbox-name";
+import type { setUpSandboxWorkspace, WorkspaceOutcome } from "../sandbox-workspace";
 import { runStart, type StartDeps } from "../start";
 import type { CreateWorkspace, ListWorkspaces, WorkspaceEntry } from "../workspaces";
 import { createRepo, removeTempDirs, type TestRepo, tempDir } from "./git-repo";
@@ -42,16 +43,20 @@ async function shownFingerprint(
 }
 
 /**
- * Fakes for every dependency; `watch` resolves with `outcome` unless a promise is given, and
- * `connectHost` with `hostOutcome`.
+ * Fakes for every dependency; `watch` resolves with `outcome` unless a promise is given,
+ * `connectHost` with `hostOutcome` and `setUpWorkspace` with `workspaceOutcome`.
  */
 function fakeDeps(
   overrides: Partial<StartDeps> = {},
   outcome: WatchOutcome | Promise<WatchOutcome> = { kind: "exited", code: 0 },
-  hostOutcome: HostOutcome = { kind: "online" },
+  hostOutcome: HostOutcome = { kind: "online", serverId: "srv_1" },
+  workspaceOutcome: WorkspaceOutcome = { kind: "created", workspaceId: "ws_1" },
 ) {
   const watch = vi.fn<typeof watchExitCode>(() => Promise.resolve(outcome));
   const connect = vi.fn<typeof connectHost>(() => Promise.resolve(hostOutcome));
+  const setUpWorkspace = vi.fn<typeof setUpSandboxWorkspace>(() =>
+    Promise.resolve(workspaceOutcome),
+  );
   const deps = {
     listWorkspaces: workspacesIn(),
     createWorkspace: vi.fn<CreateWorkspace>(() => Promise.resolve({ id: "ws-new" })),
@@ -65,13 +70,19 @@ function fakeDeps(
       probeDaemon: vi.fn<HostDeps["probeDaemon"]>(() => Promise.resolve(true)),
       addHost: vi.fn<HostDeps["addHost"]>(() => Promise.resolve({ registrationId: "hst_1" })),
       hostStatus: vi.fn<HostDeps["hostStatus"]>(() =>
-        Promise.resolve({ status: "online", error: null }),
+        Promise.resolve({ status: "online", error: null, serverId: "srv_1" }),
       ),
     },
     notify: vi.fn<StartDeps["notify"]>(() =>
       Promise.resolve({ status: "sent", notificationId: "n-1" }),
     ),
     connectHost: connect,
+    workspace: {
+      createWorkspace: vi.fn<StartDeps["workspace"]["createWorkspace"]>(() =>
+        Promise.reject(new Error("replaced by setUpWorkspace")),
+      ),
+    },
+    setUpWorkspace,
     signal: new AbortController().signal,
     ...overrides,
   } satisfies StartDeps;
@@ -310,27 +321,110 @@ describe("runStart", () => {
   });
 });
 
-describe("connecting the host", () => {
-  it("connects the host after sbx succeeded and reports it in the terminal and as a notification", async () => {
+describe("connecting the host and the workspace", () => {
+  it("creates the workspace once the host is online and reports it", async () => {
     const repo = createRepo();
     const dir = tempDir();
     const deps = fakeDeps({ makeStatusDir: () => Promise.resolve(dir) });
 
     const result = await start(repo, deps);
+    if (result.status !== "done") {
+      throw new Error(`expected done, got ${result.status}`);
+    }
+    const name = result.sandboxName;
+
+    await vi.waitFor(() => expect(deps.notify).toHaveBeenCalled());
+    expect(deps.setUpWorkspace).toHaveBeenCalledExactlyOnceWith(
+      { sandboxName: name, serverId: "srv_1", mainCheckout: result.mainCheckout },
+      deps.workspace,
+    );
+    expect(readFileSync(join(dir, HOST_RESULT_FILE), "utf8")).toBe(
+      `The workspace for ${name} is ready in the sidebar.\n`,
+    );
+    expect(existsSync(join(dir, `${HOST_RESULT_FILE}.tmp`))).toBe(false);
+    expect(deps.notify).toHaveBeenCalledExactlyOnceWith({
+      title: "Sandbox workspace ready",
+      body: `The workspace for ${name} is ready in the sidebar.`,
+      key: `host-${name}`,
+      open: { type: "workspace", workspaceId: "ws_1" },
+    });
+    expect(logSpy).toHaveBeenCalledWith(`paseo-sbx: host ${name}: online`);
+    expect(logSpy).toHaveBeenCalledWith(`paseo-sbx: workspace ${name}: created ws_1`);
+    expect(deps.removeDir).not.toHaveBeenCalled();
+  });
+
+  it("reports a failing workspace without an open target", async () => {
+    const repo = createRepo();
+    const dir = tempDir();
+    const deps = fakeDeps(
+      { makeStatusDir: () => Promise.resolve(dir) },
+      { kind: "exited", code: 0 },
+      { kind: "online", serverId: "srv_1" },
+      { kind: "failed", message: "project not found" },
+    );
+
+    const result = await start(repo, deps);
     const name = result.status === "done" ? result.sandboxName : "";
 
     await vi.waitFor(() => expect(deps.notify).toHaveBeenCalled());
-    expect(readFileSync(join(dir, HOST_RESULT_FILE), "utf8")).toBe(
-      `${name} is connected as a Paseo host.\n`,
-    );
-    expect(existsSync(join(dir, `${HOST_RESULT_FILE}.tmp`))).toBe(false);
-    expect(deps.notify).toHaveBeenCalledWith({
-      title: "Sandbox host ready",
-      body: `${name} is connected as a Paseo host.`,
+    const body =
+      `${name} is connected as a Paseo host, but creating its workspace failed: ` +
+      `project not found. Remove the sandbox with: sbx rm --force ${name}`;
+    expect(readFileSync(join(dir, HOST_RESULT_FILE), "utf8")).toBe(`${body}\n`);
+    expect(deps.notify).toHaveBeenCalledExactlyOnceWith({
+      title: "Sandbox workspace failed",
+      body,
       key: `host-${name}`,
     });
-    expect(logSpy).toHaveBeenCalledWith(`paseo-sbx: host ${name}: online`);
-    expect(deps.removeDir).not.toHaveBeenCalled();
+  });
+
+  it("does not create the workspace when the host is not online", async () => {
+    const repo = createRepo();
+    const dir = tempDir();
+    const deps = fakeDeps(
+      { makeStatusDir: () => Promise.resolve(dir) },
+      { kind: "exited", code: 0 },
+      { kind: "daemon-timeout" },
+    );
+
+    const result = await start(repo, deps);
+    const name = result.status === "done" ? result.sandboxName : "";
+
+    await vi.waitFor(() => expect(deps.notify).toHaveBeenCalled());
+    expect(deps.setUpWorkspace).not.toHaveBeenCalled();
+    const body =
+      `The Paseo daemon in ${name} did not answer within 120 s. ` +
+      `Remove the sandbox with: sbx rm --force ${name}`;
+    expect(readFileSync(join(dir, HOST_RESULT_FILE), "utf8")).toBe(`${body}\n`);
+    expect(deps.notify).toHaveBeenCalledExactlyOnceWith({
+      title: "Sandbox host failed",
+      body,
+      key: `host-${name}`,
+    });
+  });
+
+  it("stops before the workspace when the plugin stopped after connecting", async () => {
+    const repo = createRepo();
+    const dir = tempDir();
+    const controller = new AbortController();
+    const deps = fakeDeps({
+      makeStatusDir: () => Promise.resolve(dir),
+      signal: controller.signal,
+      connectHost: vi.fn<typeof connectHost>(() => {
+        controller.abort();
+        return Promise.resolve({ kind: "online", serverId: "srv_1" });
+      }),
+    });
+
+    const result = await start(repo, deps);
+    const name = result.status === "done" ? result.sandboxName : "";
+
+    await vi.waitFor(() => expect(existsSync(join(dir, HOST_RESULT_FILE))).toBe(true));
+    expect(readFileSync(join(dir, HOST_RESULT_FILE), "utf8")).toBe(
+      `paseo-sbx stopped before ${name} was connected as a host.\n`,
+    );
+    expect(deps.setUpWorkspace).not.toHaveBeenCalled();
+    expect(deps.notify).not.toHaveBeenCalled();
   });
 
   it("gives connectHost the host dependencies, a real clock and the plugin's signal", async () => {

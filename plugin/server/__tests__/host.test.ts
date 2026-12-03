@@ -20,7 +20,7 @@ const EXPECTED_INPUT: HostAdd = {
   metadata: { "sbx-sandbox": NAME },
 };
 
-type Status = { status: HostStatus; error: string | null } | null;
+type Status = { status: HostStatus; error: string | null; serverId: string | null } | null;
 
 interface FakeOptions {
   /** Probe answers in order; the last one repeats. An Error is thrown. */
@@ -42,7 +42,7 @@ function settle<T>(value: T | Error): Promise<T> {
 
 function fakeDeps({
   probes = [true],
-  statuses = [{ status: "online", error: null }],
+  statuses = [{ status: "online", error: null, serverId: "srv_1" }],
   addError,
   abortOnSleep,
 }: FakeOptions = {}) {
@@ -93,14 +93,36 @@ describe("connectHost", () => {
     const fake = fakeDeps({
       probes: [false, false, true],
       statuses: [
-        { status: "connecting", error: null },
-        { status: "online", error: null },
+        { status: "connecting", error: null, serverId: null },
+        { status: "online", error: null, serverId: "srv_1" },
       ],
     });
 
-    expect(await connect(fake.deps)).toEqual({ kind: "online" });
+    expect(await connect(fake.deps)).toEqual({ kind: "online", serverId: "srv_1" });
     expect(fake.addCalls).toEqual([EXPECTED_INPUT]);
     expect(fake.statusIds).toEqual(["hst_1", "hst_1"]);
+  });
+
+  it("waits while the host is online but has no server id yet", async () => {
+    const fake = fakeDeps({
+      statuses: [
+        { status: "online", error: null, serverId: null },
+        { status: "online", error: null, serverId: "srv_1" },
+      ],
+    });
+
+    expect(await connect(fake.deps)).toEqual({ kind: "online", serverId: "srv_1" });
+    expect(fake.statusIds).toEqual(["hst_1", "hst_1"]);
+  });
+
+  it("reports an online host without a server id as not online", async () => {
+    const fake = fakeDeps({ statuses: [{ status: "online", error: null, serverId: null }] });
+
+    expect(await connect(fake.deps, undefined, { onlineTimeoutMs: 3 * POLL_MS })).toEqual({
+      kind: "not-online",
+      status: "online",
+      error: null,
+    });
   });
 
   it("reports the error when adding the host fails", async () => {
@@ -122,11 +144,13 @@ describe("connectHost", () => {
   it("counts a throwing probe as not answering", async () => {
     const fake = fakeDeps({ probes: [new Error("sbx exec timed out"), true] });
 
-    expect(await connect(fake.deps)).toEqual({ kind: "online" });
+    expect(await connect(fake.deps)).toEqual({ kind: "online", serverId: "srv_1" });
   });
 
   it("reports a host that does not come online", async () => {
-    const fake = fakeDeps({ statuses: [{ status: "offline", error: "ssh: connect failed" }] });
+    const fake = fakeDeps({
+      statuses: [{ status: "offline", error: "ssh: connect failed", serverId: null }],
+    });
 
     expect(await connect(fake.deps, undefined, { onlineTimeoutMs: 3 * POLL_MS })).toEqual({
       kind: "not-online",
@@ -147,10 +171,10 @@ describe("connectHost", () => {
 
   it("treats a throwing status query as not known yet", async () => {
     const fake = fakeDeps({
-      statuses: [new Error("daemon busy"), { status: "online", error: null }],
+      statuses: [new Error("daemon busy"), { status: "online", error: null, serverId: "srv_1" }],
     });
 
-    expect(await connect(fake.deps)).toEqual({ kind: "online" });
+    expect(await connect(fake.deps)).toEqual({ kind: "online", serverId: "srv_1" });
   });
 
   it("stops without adding a host when aborted while waiting for the daemon", async () => {
@@ -187,7 +211,7 @@ describe("connectHost", () => {
   it("stops after adding when aborted while waiting for online", async () => {
     const controller = new AbortController();
     const fake = fakeDeps({
-      statuses: [{ status: "connecting", error: null }],
+      statuses: [{ status: "connecting", error: null, serverId: null }],
       abortOnSleep: { controller, sleep: 1 },
     });
 
@@ -250,7 +274,7 @@ describe("describeHostOutcome", () => {
 
   it.each<[HostOutcome, HostReport]>([
     [
-      { kind: "online" },
+      { kind: "online", serverId: "srv_1" },
       report(`host ${NAME}: online`, "Sandbox host ready", `${NAME} is connected as a Paseo host.`),
     ],
     [

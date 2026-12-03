@@ -29,7 +29,7 @@ export function hostConnection(sandboxName: string): string {
 }
 
 export type HostOutcome =
-  | { kind: "online" }
+  | { kind: "online"; serverId: string }
   | { kind: "not-online"; status: HostStatus; error: string | null }
   | { kind: "daemon-timeout" }
   | { kind: "add-failed"; message: string }
@@ -39,8 +39,10 @@ export interface HostDeps {
   /** true when the daemon in the sandbox answered; false on any failure. */
   probeDaemon(sandboxName: string): Promise<boolean>;
   addHost(input: HostAdd): Promise<{ registrationId: string }>;
-  /** null when the host is not in the list. */
-  hostStatus(registrationId: string): Promise<{ status: HostStatus; error: string | null } | null>;
+  /** null when the host is not in the list. `serverId` is null until the host connected once. */
+  hostStatus(
+    registrationId: string,
+  ): Promise<{ status: HostStatus; error: string | null; serverId: string | null } | null>;
   /** Waits `ms`; rejects when `signal` aborts. */
   sleep(ms: number, signal: AbortSignal): Promise<void>;
   now(): number;
@@ -140,8 +142,11 @@ export async function connectHost(
       if (current === null) {
         return undefined;
       }
-      last = current;
-      return current.status === "online" ? true : undefined;
+      last = { status: current.status, error: current.error };
+      // Without a server id there is no client for the host yet, so it does not count as online.
+      return current.status === "online" && current.serverId !== null
+        ? current.serverId
+        : undefined;
     },
     deps,
     signal,
@@ -154,7 +159,7 @@ export async function connectHost(
   if (online === null) {
     return { kind: "not-online", ...last };
   }
-  return { kind: "online" };
+  return { kind: "online", serverId: online };
 }
 
 export interface HostReport {

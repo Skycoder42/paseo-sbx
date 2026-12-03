@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { probeSandboxDaemon } from "./server/host";
 import { runPreflight } from "./server/preflight";
+import { createOnHost } from "./server/sandbox-workspace";
 import { runStart } from "./server/start";
 import { getToolVersions } from "./server/tool-versions";
 import { preflightRpc } from "./shared/preflight";
@@ -40,8 +41,12 @@ export default function contribute(server: PluginServerContext) {
           const host = hosts.find((entry) => entry.registrationId === registrationId);
           return host === undefined
             ? null
-            : { status: host.status, error: host.error?.message ?? null };
+            : { status: host.status, error: host.error?.message ?? null, serverId: host.serverId };
         },
+      },
+      workspace: {
+        createWorkspace: (serverId, options) =>
+          createOnHost(context.paseo.hosts, serverId, options),
       },
       notify: (notification) => server.notifications.send(notification),
       signal: stopped.signal,
