@@ -234,6 +234,16 @@ danach bestehen. Im Terminal-Spike geprüft (Paseo 0.18.2):
 - Gefunden wird der Workspace wie in M11 über `workspaces.list` mit dem Filter
   `projectId` und dem Vergleich `realpath(workspaceDirectory)` = Haupt-Checkout.
 
+**Nachtrag (2026-12-03, Abnahme M12):** Den Workspace im Hintergrund anzulegen
+(`background: true` in `create`, `includeBackground: true` im Filter von `list`)
+funktioniert technisch: Er fehlt in der Sidebar, `focus()` wechselt trotzdem
+hinein, und die Freigabe im Terminal klappt. Ist er aber der einzige Workspace
+des Projekts, verschwindet das **ganze Projekt** aus der App, samt dem Einstieg
+ins Modal. Verworfen; der Workspace bleibt sichtbar. Aufräumen: `paseo workspace
+ls --background` zeigt den versteckten Workspace, `paseo workspace archive <id>`
+archiviert ihn. Danach erscheint das (jetzt leere) Projekt von selbst wieder in
+der App.
+
 **Bewertung:** erledigt (vorher: widerlegt). Das Design ist angepasst. Ob das
 Anlegen per Plugin-SDK in der Praxis klappt, bleibt Teil von Spike 2.
 
@@ -432,7 +442,9 @@ Terminal des Haupt-Checkout-Workspaces:
 Sonst wie im Spike: Das Terminal erscheint rund 1 s nach „Weiter“ (auf dem Server
 0,1 s nach dem Auschecken). Der Beobachter meldet 0 nach der Freigabe, 1 nach dem
 Ablehnen und „terminal closed without exit code“, wenn der Tab während der
-Rückfrage geschlossen wird.
+Rückfrage geschlossen wird. Ein lokales Kit, dessen Build fehlschlägt, bricht
+`sbx env create` erst nach der Freigabe ab (Build-Fehler im Terminal, nach rund
+20 s); der Beobachter meldet 1.
 
 **Bewertung:** erledigt. Die Freigabe läuft im Terminal.
 
