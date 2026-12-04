@@ -1,7 +1,21 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
+import { OPEN_WORKSPACE_SCREEN, OpenWorkspaceScreen } from "./client/open-workspace-screen";
 import { SandboxAction } from "./client/sandbox-action";
+import { SidebarStatus } from "./client/sidebar-status";
 
 export default function contribute(client: PluginClientContext) {
-  client.addNewWorkspaceItem({ id: "create-in-sandbox", Component: SandboxAction });
-  return () => {};
+  const cleanups = [
+    client.addNewWorkspaceItem({ id: "create-in-sandbox", Component: SandboxAction }),
+    client.addSidebarFooterItem({ id: "sandbox-status", title: "SBX", Component: SidebarStatus }),
+    client.addScreen({
+      id: OPEN_WORKSPACE_SCREEN,
+      title: "Opening workspace",
+      Component: OpenWorkspaceScreen,
+    }),
+  ];
+  return () => {
+    for (const cleanup of cleanups) {
+      cleanup();
+    }
+  };
 }

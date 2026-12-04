@@ -3,10 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { probeSandboxDaemon } from "./server/host";
+import { createOperationStore } from "./server/operations";
 import { runPreflight } from "./server/preflight";
 import { createOnHost } from "./server/sandbox-workspace";
 import { runStart } from "./server/start";
 import { getToolVersions } from "./server/tool-versions";
+import { dismissOperationRpc, operationsEvents } from "./shared/operations";
 import { preflightRpc } from "./shared/preflight";
 import { startRpc } from "./shared/sandbox";
 import { toolVersionsRpc } from "./shared/tool-versions";
@@ -15,10 +17,17 @@ export default function contribute(server: PluginServerContext) {
   console.log(`paseo-sbx server started (node ${process.version})`);
   // Ends the watchers of open sandbox terminals when the plugin stops.
   const stopped = new AbortController();
+  // The running sandbox starts for the sidebar row; lost when the plugin stops (approach A).
+  const operations = createOperationStore();
   server.handle(toolVersionsRpc, () => getToolVersions());
   server.handle(preflightRpc, (input, context) =>
     runPreflight(input, (options) => context.paseo.workspaces.list(options)),
   );
+  server.handle(operationsEvents, (_input, { push, signal }) => {
+    const stop = operations.watch((list) => push({ operations: list }));
+    signal.addEventListener("abort", stop, { once: true });
+  });
+  server.handle(dismissOperationRpc, ({ id }) => ({ dismissed: operations.dismiss(id) }));
   server.handle(startRpc, (input, context) =>
     runStart(input, {
       listWorkspaces: (options) => context.paseo.workspaces.list(options),
@@ -49,6 +58,7 @@ export default function contribute(server: PluginServerContext) {
           createOnHost(context.paseo.hosts, serverId, options),
       },
       notify: (notification) => server.notifications.send(notification),
+      operations,
       signal: stopped.signal,
     }),
   );

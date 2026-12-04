@@ -5,15 +5,21 @@ import type { BaseRef } from "../../shared/preflight";
 import { type StartOutput, startRpc } from "../../shared/sandbox";
 import {
   createCommand,
+  describeOutcome,
   HOST_RESULT_FILE,
   STATUS_FILE,
   type WatchOutcome,
   type watchExitCode,
 } from "../create-terminal";
-import type { connectHost, HostDeps, HostOutcome } from "../host";
+import { type connectHost, describeHostOutcome, type HostDeps, type HostOutcome } from "../host";
+import { createOperationStore } from "../operations";
 import { type PreflightInput, runPreflight } from "../preflight";
 import { sandboxName } from "../sandbox-name";
-import type { setUpSandboxWorkspace, WorkspaceOutcome } from "../sandbox-workspace";
+import {
+  describeWorkspaceOutcome,
+  type setUpSandboxWorkspace,
+  type WorkspaceOutcome,
+} from "../sandbox-workspace";
 import { runStart, type StartDeps } from "../start";
 import type { CreateWorkspace, ListWorkspaces, WorkspaceEntry } from "../workspaces";
 import { createRepo, removeTempDirs, type TestRepo, tempDir } from "./git-repo";
@@ -83,6 +89,7 @@ function fakeDeps(
       ),
     },
     setUpWorkspace,
+    operations: createOperationStore(() => "op-1"),
     signal: new AbortController().signal,
     ...overrides,
   } satisfies StartDeps;
@@ -531,5 +538,213 @@ describe("connecting the host and the workspace", () => {
       ),
     );
     expect(existsSync(join(dir, HOST_RESULT_FILE))).toBe(true);
+  });
+});
+
+describe("reporting the operation", () => {
+  const TERMINAL = { workspaceId: "ws-new", terminalId: "term-1" };
+
+  /** The single operation of the store, or null when there is none. */
+  function current(deps: StartDeps) {
+    const store = deps.operations as ReturnType<typeof createOperationStore>;
+    const operations = store.snapshot();
+    expect(operations.length).toBeLessThanOrEqual(1);
+    return operations[0] ?? null;
+  }
+
+  it("begins in checkout with the branch from the input before the checkout runs", async () => {
+    const repo = createRepo();
+    const deps = fakeDeps({}, new Promise<WatchOutcome>(() => undefined));
+    let atCheckout: unknown;
+    const listWorkspaces = workspacesIn();
+    deps.listWorkspaces = (options) => {
+      atCheckout ??= current(deps);
+      return listWorkspaces(options);
+    };
+    const input = inputFor(repo, "feature/x");
+
+    await runStart(
+      { ...input, fingerprint: await shownFingerprint(input) },
+      deps,
+      undefined,
+      fixed,
+    );
+
+    expect(atCheckout).toMatchObject({
+      id: "op-1",
+      phase: "checkout",
+      branch: "feature/x",
+      sandboxName: null,
+      terminal: null,
+    });
+  });
+
+  it("drops the operation when the checkout answers stale", async () => {
+    const repo = createRepo();
+    const deps = fakeDeps();
+
+    await start(repo, deps, "other");
+
+    expect(current(deps)).toBeNull();
+  });
+
+  it("drops the operation when the terminal cannot be opened", async () => {
+    const repo = createRepo();
+    const deps = fakeDeps({ createTerminal: () => Promise.reject(new Error("no pty")) });
+
+    await start(repo, deps);
+
+    expect(current(deps)).toBeNull();
+  });
+
+  it("moves to create once the terminal is open", async () => {
+    const repo = createRepo();
+    const deps = fakeDeps({}, new Promise<WatchOutcome>(() => undefined));
+    const name = sandboxName(basename(repo.path), "main", fixed);
+
+    await start(repo, deps);
+
+    expect(current(deps)).toMatchObject({
+      phase: "create",
+      branch: "main",
+      sandboxName: name,
+      terminal: TERMINAL,
+      workspace: null,
+      message: null,
+    });
+  });
+
+  it("moves to connect after exit code 0", async () => {
+    const repo = createRepo();
+    let release: (outcome: HostOutcome) => void = () => undefined;
+    const deps = fakeDeps({
+      makeStatusDir: () => Promise.resolve(tempDir()),
+      connectHost: vi.fn<typeof connectHost>(
+        () => new Promise<HostOutcome>((resolve) => (release = resolve)),
+      ),
+    });
+
+    await start(repo, deps);
+
+    await vi.waitFor(() => expect(deps.connectHost).toHaveBeenCalled());
+    expect(current(deps)).toMatchObject({ phase: "connect", terminal: TERMINAL });
+    release({ kind: "aborted" });
+  });
+
+  it.each<WatchOutcome>([
+    { kind: "exited", code: 1 },
+    { kind: "terminal-closed" },
+    { kind: "timed-out" },
+  ])("fails with the log text when the watcher reports %j", async (outcome) => {
+    const repo = createRepo();
+    const deps = fakeDeps({}, outcome);
+    const name = sandboxName(basename(repo.path), "main", fixed);
+
+    await start(repo, deps);
+
+    await vi.waitFor(() => expect(current(deps)?.phase).toBe("failed"));
+    expect(current(deps)).toMatchObject({
+      sandboxName: name,
+      terminal: TERMINAL,
+      message: describeOutcome(name, outcome),
+    });
+  });
+
+  it.each<HostOutcome>([
+    { kind: "not-online", status: "offline", error: "refused" },
+    { kind: "daemon-timeout" },
+    { kind: "add-failed", message: "bad" },
+  ])("fails with the terminal text when connecting reports %j", async (hostOutcome) => {
+    const repo = createRepo();
+    const deps = fakeDeps(
+      { makeStatusDir: () => Promise.resolve(tempDir()) },
+      { kind: "exited", code: 0 },
+      hostOutcome,
+    );
+    const name = sandboxName(basename(repo.path), "main", fixed);
+
+    await start(repo, deps);
+
+    await vi.waitFor(() => expect(current(deps)?.phase).toBe("failed"));
+    expect(current(deps)?.message).toBe(describeHostOutcome(name, hostOutcome).terminal);
+  });
+
+  it("fails with the terminal text when the workspace cannot be created", async () => {
+    const repo = createRepo();
+    const failed: WorkspaceOutcome = { kind: "failed", message: "boom" };
+    const deps = fakeDeps(
+      { makeStatusDir: () => Promise.resolve(tempDir()) },
+      { kind: "exited", code: 0 },
+      { kind: "online", serverId: "srv_1" },
+      failed,
+    );
+    const name = sandboxName(basename(repo.path), "main", fixed);
+
+    await start(repo, deps);
+
+    await vi.waitFor(() => expect(current(deps)?.phase).toBe("failed"));
+    expect(current(deps)).toMatchObject({
+      workspace: null,
+      message: describeWorkspaceOutcome(name, failed).terminal,
+    });
+  });
+
+  it("is ready with the sandbox workspace once it was created", async () => {
+    const repo = createRepo();
+    const deps = fakeDeps({ makeStatusDir: () => Promise.resolve(tempDir()) });
+
+    await start(repo, deps);
+
+    await vi.waitFor(() => expect(current(deps)?.phase).toBe("ready"));
+    expect(current(deps)).toMatchObject({
+      terminal: TERMINAL,
+      workspace: { workspaceId: "ws_1", serverId: "srv_1" },
+      message: null,
+    });
+    expect(current(deps)?.finishedSeq).not.toBeNull();
+  });
+
+  it("changes nothing after the watcher was aborted", async () => {
+    const repo = createRepo();
+    const deps = fakeDeps({}, { kind: "aborted" });
+
+    await start(repo, deps);
+
+    await vi.waitFor(() => expect(deps.removeDir).toHaveBeenCalledWith(STATUS_DIR));
+    expect(current(deps)?.phase).toBe("create");
+  });
+
+  it("changes nothing after connecting was aborted", async () => {
+    const repo = createRepo();
+    const dir = tempDir();
+    const deps = fakeDeps(
+      { makeStatusDir: () => Promise.resolve(dir) },
+      { kind: "exited", code: 0 },
+      { kind: "aborted" },
+    );
+
+    await start(repo, deps);
+
+    await vi.waitFor(() => expect(existsSync(join(dir, HOST_RESULT_FILE))).toBe(true));
+    expect(current(deps)?.phase).toBe("connect");
+  });
+
+  it("changes nothing when the plugin stopped while the workspace was created", async () => {
+    const repo = createRepo();
+    const dir = tempDir();
+    const controller = new AbortController();
+    const deps = fakeDeps({
+      makeStatusDir: () => Promise.resolve(dir),
+      signal: controller.signal,
+      setUpWorkspace: vi.fn<typeof setUpSandboxWorkspace>(() => {
+        controller.abort();
+        return Promise.resolve({ kind: "created", workspaceId: "ws_1" });
+      }),
+    });
+
+    await start(repo, deps);
+
+    await vi.waitFor(() => expect(existsSync(join(dir, HOST_RESULT_FILE))).toBe(true));
+    expect(current(deps)?.phase).toBe("connect");
   });
 });

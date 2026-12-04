@@ -16,6 +16,7 @@ import {
   watchExitCode,
 } from "./create-terminal";
 import { connectHost, describeHostOutcome, type HostDeps, type HostReport } from "./host";
+import type { OperationPatch, OperationStore } from "./operations";
 import type { RunCommand } from "./run-command";
 import { randomSuffix } from "./sandbox-name";
 import {
@@ -54,6 +55,8 @@ export interface StartDeps {
   workspace: SandboxWorkspaceDeps;
   /** Replaceable for tests, like `watch`. */
   setUpWorkspace?: typeof setUpSandboxWorkspace;
+  /** Where the steps of each start show up for the sidebar row. */
+  operations: Pick<OperationStore, "begin" | "update" | "drop">;
   /** Aborts when the plugin stops; ends the watcher. */
   signal: AbortSignal;
 }
@@ -63,6 +66,9 @@ export interface StartDeps {
  * `sbx env create --clone`. Returns once the terminal is open; a watcher started in the
  * background logs how it ended and, after exit code 0, adds the sandbox as a host and creates its
  * workspace. The plugin never removes a sandbox. Never throws.
+ *
+ * Reports each step to `deps.operations`. A start that ends before the terminal is open leaves no
+ * operation behind, because the modal is still open and shows the result itself.
  */
 export async function runStart(
   input: StartInput,
@@ -70,8 +76,10 @@ export async function runStart(
   run: RunCommand = execCommand,
   random: () => string = randomSuffix,
 ): Promise<StartOutput> {
+  const id = deps.operations.begin({ branch: input.branch });
   const checkout = await runCheckout(input, deps.listWorkspaces, run, random);
   if (checkout.status !== "done") {
+    deps.operations.drop(id);
     return checkout;
   }
   const { mainCheckout, branch, sandboxName } = checkout;
@@ -97,8 +105,15 @@ export async function runStart(
       name: label,
       ...createCommand(statusDir, sandboxName),
     });
+    deps.operations.update(id, {
+      phase: "create",
+      branch,
+      sandboxName,
+      terminal: { workspaceId: workspace.id, terminalId: terminal.id },
+    });
     // Not awaited: the RPC answers once the terminal is open. The watcher never throws.
     void watchAndLog(deps, {
+      id,
       statusDir,
       statusFile,
       sandboxName,
@@ -117,6 +132,7 @@ export async function runStart(
     };
   } catch (error) {
     console.error(`paseo-sbx: opening the terminal for ${sandboxName} failed`, error);
+    deps.operations.drop(id);
     if (statusDir !== null) {
       await removeQuietly(deps, statusDir);
     }
@@ -140,6 +156,7 @@ const now = () => Date.now();
 async function watchAndLog(
   deps: StartDeps,
   {
+    id,
     statusDir,
     statusFile,
     sandboxName,
@@ -147,6 +164,8 @@ async function watchAndLog(
     workspaceId,
     terminalId,
   }: {
+    /** The operation in `deps.operations`. */
+    id: string;
     statusDir: string;
     statusFile: string;
     sandboxName: string;
@@ -171,10 +190,16 @@ async function watchAndLog(
     },
     deps.signal,
   );
-  console.log(`paseo-sbx: ${describeOutcome(sandboxName, outcome)}`);
+  const described = describeOutcome(sandboxName, outcome);
+  console.log(`paseo-sbx: ${described}`);
   if (outcome.kind === "exited" && outcome.code === 0) {
-    await connectAndReport(deps, statusDir, sandboxName, mainCheckout);
+    updateUnlessStopped(deps, id, { phase: "connect" });
+    await connectAndReport(deps, id, statusDir, sandboxName, mainCheckout);
   } else {
+    // Once the plugin stopped, its operations are gone; an aborted watcher reports nothing.
+    if (outcome.kind !== "aborted") {
+      updateUnlessStopped(deps, id, { phase: "failed", message: described });
+    }
     await removeQuietly(deps, statusDir);
   }
 }
@@ -185,11 +210,15 @@ async function watchAndLog(
  */
 async function connectAndReport(
   deps: StartDeps,
+  id: string,
   statusDir: string,
   sandboxName: string,
   mainCheckout: string,
 ): Promise<void> {
-  const { report, open } = await connectAndCreate(deps, sandboxName, mainCheckout);
+  const { report, open, outcome } = await connectAndCreate(deps, sandboxName, mainCheckout);
+  if (outcome !== null) {
+    updateUnlessStopped(deps, id, outcome);
+  }
   const resultFile = join(statusDir, HOST_RESULT_FILE);
   try {
     // Atomic, so the wrapper never prints half a result.
@@ -214,23 +243,33 @@ async function connectAndReport(
   }
 }
 
+interface ConnectResult {
+  report: HostReport;
+  open?: PluginNotificationSendInput["open"];
+  /** How the operation ends, with the terminal's text; null when the plugin stopped. */
+  outcome: OperationPatch | null;
+}
+
 /** Connects the host, then creates the workspace; logs each step and returns the final report. */
 async function connectAndCreate(
   deps: StartDeps,
   sandboxName: string,
   mainCheckout: string,
-): Promise<{ report: HostReport; open?: PluginNotificationSendInput["open"] }> {
+): Promise<ConnectResult> {
   const connect = deps.connectHost ?? connectHost;
   const outcome = await connect(sandboxName, { ...deps.host, sleep, now }, deps.signal);
   const hostReport = describeHostOutcome(sandboxName, outcome);
   console.log(`paseo-sbx: ${hostReport.log}`);
+  if (outcome.kind === "aborted") {
+    return { report: hostReport, outcome: null };
+  }
   if (outcome.kind !== "online") {
-    return { report: hostReport };
+    return { report: hostReport, outcome: { phase: "failed", message: hostReport.terminal } };
   }
   if (deps.signal.aborted) {
     const stopped = describeHostOutcome(sandboxName, { kind: "aborted" });
     console.log(`paseo-sbx: ${stopped.log}`);
-    return { report: stopped };
+    return { report: stopped, outcome: null };
   }
   const setUp = deps.setUpWorkspace ?? setUpSandboxWorkspace;
   const created = await setUp(
@@ -239,9 +278,24 @@ async function connectAndCreate(
   );
   const report = describeWorkspaceOutcome(sandboxName, created);
   console.log(`paseo-sbx: ${report.log}`);
-  return created.kind === "created"
-    ? { report, open: { type: "workspace", workspaceId: created.workspaceId } }
-    : { report };
+  if (created.kind !== "created") {
+    return { report, outcome: { phase: "failed", message: report.terminal } };
+  }
+  return {
+    report,
+    open: { type: "workspace", workspaceId: created.workspaceId },
+    outcome: {
+      phase: "ready",
+      workspace: { workspaceId: created.workspaceId, serverId: outcome.serverId },
+    },
+  };
+}
+
+/** Changes the operation unless the plugin stopped; a stopped plugin's operations are gone. */
+function updateUnlessStopped(deps: StartDeps, id: string, patch: OperationPatch): void {
+  if (!deps.signal.aborted) {
+    deps.operations.update(id, patch);
+  }
 }
 
 /** A wrong title is cosmetic, so a failing rename does not stop the sandbox. */

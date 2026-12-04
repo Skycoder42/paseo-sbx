@@ -3,7 +3,7 @@
 > Schneidet die Umsetzung von [DESIGN.md](DESIGN.md) in kleine, prüfbare Schritte.
 > Grundlage sind die Ergebnisse der [Machbarkeitsprüfung](FEASIBILITY.md).
 
-Stand: 2026-12-03
+Stand: 2026-12-04
 
 ## Regeln für jeden Meilenstein
 
@@ -55,6 +55,7 @@ Alle Abnahmen nutzen dieselbe Umgebung, damit Ergebnisse vergleichbar bleiben.
 | M12 ✅ | Sandbox im Terminal erstellen | Nach „Weiter“ gibt die Nutzerin den Plan in einem Terminal-Tab frei; danach existiert eine Sandbox mit dem Ziel-Branch. | P2, P5, S4, S7 |
 | M13 ✅ | Host einbinden | Der Daemon der neuen Sandbox erscheint automatisch als Host in der App. | P6, H1 |
 | M14 | Workspace anlegen | Der SBX-Workspace erscheint unter dem richtigen Projekt und ist benutzbar. **Erster nutzbarer Stand.** | P2, H2 |
+| M14.5 | Status in der Sidebar | Eine Zeile unten in der Sidebar zeigt jederzeit, was das Plugin gerade tut, und führt per Klick zum passenden Ort. | – |
 | **Phase D – Lebenszyklus** ||||
 | M15 | Neustart | Nach einem Neustart von Mac oder Paseo ist der SBX-Workspace ohne Handgriff wieder nutzbar. | S6, H3 |
 | M16 | Archivieren erkennen | Das Plugin auf dem Mac bemerkt, dass ein SBX-Workspace archiviert wurde, und protokolliert es. | P3 |
@@ -715,6 +716,39 @@ anlegen und benutzen.
    `git fetch sandbox-<name>` holen.
 
 **Nicht enthalten:** Aufräumen beim Archivieren, VS Code, Setup-Befehle.
+
+### M14.5 – Status in der Sidebar
+
+**Ziel:** Der Fortschritt beim Anlegen ist jederzeit sichtbar, auch nachdem das
+Modal geschlossen ist. Die Zeile ist zugleich der spätere Einstieg in eine
+Verwaltungsseite für Sandboxes.
+
+**Inkrement:**
+
+- Eine Zeile `SidebarRow` ganz unten in der linken Sidebar
+  (`addSidebarFooterItem`). Das Icon ist dasselbe wie bei der Action im Dialog
+  und ändert sich nicht. Ohne laufenden Vorgang heißt die Zeile „SBX ready“.
+- Der Server-Teil führt eine Liste der laufenden und abgeschlossenen Vorgänge.
+  Der Client abonniert sie mit **einer** Subscription für alle Vorgänge.
+- Die Zeile zeigt die Phase des Vorgangs: Checkout, Sandbox anlegen, Host
+  verbinden, fertig, Fehler. Rechts sitzt ein Spinner, solange etwas läuft,
+  danach ein Icon für Erfolg oder Fehler.
+- Ein Klick führt je nach Phase zum Terminal mit `sbx`, öffnet den fertigen
+  Workspace oder quittiert einen Fehler.
+- Mehrere Sandboxes gleichzeitig: „fertig“ und „Fehler“ gehen vor. Sonst zeigt
+  die Zeile den zuletzt geänderten Vorgang.
+
+**Abnahme:** siehe
+[Umsetzungsplan](plans/2026-12-04-status-in-der-sidebar.md#abnahme).
+
+**Ergebnis Spike (2026-12-04):** Ein Wegwerf-Stand hat sechs Varianten der
+`SidebarRow` im Footer gezeigt (Text, Zähler, Spinner, Fortschrittsbalken,
+Button, eine Zeile je Vorgang), dazu Popover und eigenen Screen. Alle haben
+funktioniert. Gewählt ist eine Zeile mit Spinner rechts.
+
+**Nicht enthalten:** Verwaltungsseite und Aktionen auf Sandboxes, Inhalt der
+Zeile im Ruhezustand über „SBX ready“ hinaus, Fortsetzen eines Vorgangs nach
+einem Neustart des Plugins.
 
 ---
 
