@@ -80,7 +80,7 @@ jobs:
       contents: write
       pull-requests: write
       actions: write
-    uses: Skycoder42/dart_test_tools/.github/workflows/renovate-finish.yml@0f3333728cec280b2a61e27b92e9fe70fc1bdac5 # v8.2.4
+    uses: Skycoder42/dart_test_tools/.github/workflows/renovate-finish.yml@f28e4b2cadad60a984e61ba932c9f07b9b5b4c9f # v8.4.0
     with:
       needs: ${{ toJSON(needs) }}
       dispatchWorkflow: ${{ needs.select.outputs.workflows }}
