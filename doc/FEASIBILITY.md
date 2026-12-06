@@ -244,6 +244,34 @@ ls --background` zeigt den versteckten Workspace, `paseo workspace archive <id>`
 archiviert ihn. Danach erscheint das (jetzt leere) Projekt von selbst wieder in
 der App.
 
+**Nachtrag (2026-12-06, M14.5):** Navigation aus der Sidebar, im Spike und in
+der Abnahme von M14.5 geprüft (Paseo 0.18.2):
+
+- `addSidebarFooterItem` mit einer `SidebarRow` erscheint genau einmal ganz
+  unten in der Sidebar, auch wenn ein Sandbox-Host verbunden ist. `host.id` in
+  den Props ist die `serverId` des Mac-Hosts. `SidebarRow` hat kein
+  Accessibility-Label, das Plugin hängt es an das Icon rechts.
+- Die Props eines Sidebar-Items haben kein `navigation`, nur `openScreen` und
+  `openPopover`. Zum Terminal führt trotzdem
+  `usePaseo().terminals.ref(ref).focus()`. Der Terminal-Tab wird dabei wie in
+  M12 nicht ausgewählt.
+- Zu einem Workspace auf einem anderen Host führt ein unsichtbarer
+  **Sprung-Screen**: Die Zeile ruft `openScreen({ screenId, params: { workspaceId, serverId } })`
+  auf, der Screen ruft beim Mount `navigation.openWorkspace(...)` auf. Damit
+  ist die Lücke „keine Navigation“ von oben für Sidebar-Items geschlossen, für
+  die Action im Dialog bleibt sie.
+- Eine Subscription (`useSubscription`) baut Paseo nach einem Plugin-Reload und
+  nach einem Neuladen der App selbst neu auf. Der Speicher im Server-Teil
+  übersteht das Neuladen der App, aber nicht den Plugin-Reload.
+- Ruft die Zeile `focus()` ohne Klick auf, wählt das den Terminal-Tab aus, wenn
+  der Aufruf mindestens 300 ms nach dem Auftauchen des Terminals kommt. Sofort
+  (0 ms) klappt es nicht; das Plugin nimmt 1000 ms (Task 6, Step 1 des Plans).
+- Workspaces lassen sich nicht löschen. SDK, Protokoll und CLI kennen nur
+  `archive` (`workspaces.ref(id).archive()`, liefert `error`). Archiviert das
+  Plugin den einzigen Workspace im Haupt-Checkout, bleibt das Projekt in der App
+  sichtbar. Ein Terminal verschwindet aus `terminals.list`, sobald sein Prozess
+  endet.
+
 **Bewertung:** erledigt (vorher: widerlegt). Das Design ist angepasst. Ob das
 Anlegen per Plugin-SDK in der Praxis klappt, bleibt Teil von Spike 2.
 

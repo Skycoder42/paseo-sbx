@@ -204,9 +204,14 @@ Deshalb funktionieren Agenten, Terminals, Dateien und Git dort ohne Sonderlogik
    Workspaces des Projekts einen, dessen Verzeichnis der Haupt-Checkout ist. Gibt
    es keinen, legt es einen an (`workspaces.create` mit Quelle `directory`, ergibt
    einen `local_checkout`). Ein vorhandener Workspace wird unverändert genutzt.
-   Dieser Workspace bleibt danach bestehen und dient bei jedem weiteren
-   SBX-Workspace des Projekts wieder als Ort für das Terminal (festgelegt
-   2026-12-02).
+   Einen neu angelegten Workspace markiert das Plugin in seinen Metadaten
+   (`paseo-sbx: { role: "terminal" }`). Ist die Sandbox fertig, archiviert das
+   Plugin diesen markierten Workspace, wenn er sonst leer ist: kein Terminal,
+   kein Agent, keine Änderungen im Haupt-Checkout, kein anderer laufender
+   Vorgang. Sonst bleibt er und dient beim nächsten SBX-Workspace wieder als Ort
+   für das Terminal. Löschen kann Paseo Workspaces nicht, nur archivieren; die
+   Dateien im Haupt-Checkout bleiben unberührt. Einen Workspace ohne Markierung
+   fasst das Plugin nie an (festgelegt 2026-12-02, Aufräumen 2026-12-06).
 6. **Sandbox im Terminal erstellen.** Das Plugin öffnet in diesem Workspace einen
    Terminal-Tab, wechselt dorthin und schließt das Modal. Im Terminal läuft
    `sbx env create --clone --name …`:
@@ -252,10 +257,22 @@ Benachrichtigung.
 - Nach Exit-Code 0 schreibt das Wrapper-Skript im Terminal „Waiting for the Paseo
   daemon in the sandbox…“ und wartet bis zu 240 s auf das Ergebnis des Plugins.
   Dann gibt es das Ergebnis aus, etwa „… is connected as a Paseo host.“ oder die
-  Fehlermeldung mit `sbx rm --force <name>`.
+  Fehlermeldung mit `sbx rm --force <name>`. Ist der Workspace auf dem
+  Sandbox-Host angelegt, schließt sich das Terminal danach von selbst; in jedem
+  anderen Fall wartet es auf Enter, damit die Meldung lesbar bleibt (festgelegt
+  2026-12-06).
 - Zusätzlich schickt das Plugin eine Benachrichtigung bei Erfolg und bei Fehler
   (`server.notifications`). Bei abgelehntem oder fehlgeschlagenem `create` kommt
   keine, denn die Meldung steht schon im Terminal.
+- Als dritter Kanal zeigt eine Zeile ganz unten in der Sidebar die Phase des
+  Vorgangs: „Checking out <branch>“, „Creating <name>“, „Connecting <name>“,
+  dann „<name> ready“ oder „<name> failed“, ohne Vorgang „SBX ready“
+  (festgelegt 2026-12-04, M14.5). Ein Klick springt zum Terminal, öffnet den
+  fertigen Workspace oder quittiert einen Fehler. Sie zeigt auch abgelehnte und
+  fehlgeschlagene `create`-Läufe als `failed`. Nach einem Neustart des Plugins
+  fällt sie auf „SBX ready“ zurück. Nach „Continue“ springt die Zeile außerdem
+  einmal von selbst zum Terminal, nur im selben Client; erst das wählt den Tab
+  aus (festgelegt 2026-12-06).
 
 ```
 Paseo-App, Dialog „Neuer Workspace“

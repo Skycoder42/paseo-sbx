@@ -8,9 +8,11 @@ import {
 } from "@getpaseo/plugin/server";
 import { sbxCreateLabel, type StartInput, type StartOutput } from "../shared/sandbox";
 import { runCheckout } from "./checkout";
+import { type CleanupDeps, cleanUpTerminalWorkspace } from "./cleanup";
 import {
   createCommand,
   describeOutcome,
+  HOST_OK_FILE,
   HOST_RESULT_FILE,
   STATUS_FILE,
   watchExitCode,
@@ -56,7 +58,11 @@ export interface StartDeps {
   /** Replaceable for tests, like `watch`. */
   setUpWorkspace?: typeof setUpSandboxWorkspace;
   /** Where the steps of each start show up for the sidebar row. */
-  operations: Pick<OperationStore, "begin" | "update" | "drop">;
+  operations: Pick<OperationStore, "begin" | "update" | "drop" | "snapshot">;
+  /** Archives the plugin's own workspace once the sandbox is ready, if nothing else uses it. */
+  cleanup: Omit<CleanupDeps, "operations" | "sleep" | "now" | "log">;
+  /** Replaceable for tests, like `watch`. */
+  cleanUp?: typeof cleanUpTerminalWorkspace;
   /** Aborts when the plugin stops; ends the watcher. */
   signal: AbortSignal;
 }
@@ -65,7 +71,9 @@ export interface StartDeps {
  * Checks out the target like `runCheckout`, then opens a terminal in the main checkout that runs
  * `sbx env create --clone`. Returns once the terminal is open; a watcher started in the
  * background logs how it ended and, after exit code 0, adds the sandbox as a host and creates its
- * workspace. The plugin never removes a sandbox. Never throws.
+ * workspace. Once the sandbox is ready, the terminal closes itself and the plugin archives its own
+ * workspace in the main checkout if nothing else uses it. The plugin never removes a sandbox.
+ * Never throws.
  *
  * Reports each step to `deps.operations`. A start that ends before the terminal is open leaves no
  * operation behind, because the modal is still open and shows the result itself.
@@ -120,6 +128,7 @@ export async function runStart(
       mainCheckout,
       workspaceId: workspace.id,
       terminalId: terminal.id,
+      marked: workspace.marked,
     });
     console.log(
       `paseo-sbx: sandbox.start ${input.rootPath} -> terminal ${terminal.id} in workspace ${workspace.id}`,
@@ -146,12 +155,14 @@ export async function runStart(
 
 const sleep = (ms: number, signal: AbortSignal) => delay(ms, undefined, { signal });
 const now = () => Date.now();
+const log = (message: string) => console.log(`paseo-sbx: ${message}`);
 
 /**
  * Watches the terminal until it ends and logs the outcome. After exit code 0 it adds the sandbox
  * as a host, creates its workspace and reports the result to the wrapper and as a notification;
- * the wrapper then removes the status directory. After any other outcome it removes the status
- * directory itself.
+ * the wrapper then removes the status directory. Once the sandbox is ready and the terminal ran
+ * in the plugin's own workspace, it archives that workspace if nothing else uses it. After any
+ * other outcome it removes the status directory itself.
  */
 async function watchAndLog(
   deps: StartDeps,
@@ -163,6 +174,7 @@ async function watchAndLog(
     mainCheckout,
     workspaceId,
     terminalId,
+    marked,
   }: {
     /** The operation in `deps.operations`. */
     id: string;
@@ -172,6 +184,8 @@ async function watchAndLog(
     mainCheckout: string;
     workspaceId: string;
     terminalId: string;
+    /** Whether the terminal runs in the plugin's own workspace; only that one is archived. */
+    marked: boolean;
   },
 ): Promise<void> {
   const watch = deps.watch ?? watchExitCode;
@@ -194,7 +208,15 @@ async function watchAndLog(
   console.log(`paseo-sbx: ${described}`);
   if (outcome.kind === "exited" && outcome.code === 0) {
     updateUnlessStopped(deps, id, { phase: "connect" });
-    await connectAndReport(deps, id, statusDir, sandboxName, mainCheckout);
+    const ready = await connectAndReport(deps, id, statusDir, sandboxName, mainCheckout);
+    if (ready && marked && !deps.signal.aborted) {
+      const cleanUp = deps.cleanUp ?? cleanUpTerminalWorkspace;
+      await cleanUp(
+        { ...deps.cleanup, operations: () => deps.operations.snapshot(), sleep, now, log },
+        { operationId: id, workspaceId, terminalId, mainCheckout },
+        deps.signal,
+      );
+    }
   } else {
     // Once the plugin stopped, its operations are gone; an aborted watcher reports nothing.
     if (outcome.kind !== "aborted") {
@@ -206,7 +228,7 @@ async function watchAndLog(
 
 /**
  * Adds the sandbox as a host and, once it is online, creates its workspace; then logs, writes and
- * sends the result. Never throws.
+ * sends the result. Returns whether the sandbox is ready. Never throws.
  */
 async function connectAndReport(
   deps: StartDeps,
@@ -214,10 +236,19 @@ async function connectAndReport(
   statusDir: string,
   sandboxName: string,
   mainCheckout: string,
-): Promise<void> {
+): Promise<boolean> {
   const { report, open, outcome } = await connectAndCreate(deps, sandboxName, mainCheckout);
   if (outcome !== null) {
     updateUnlessStopped(deps, id, outcome);
+  }
+  const ready = outcome?.phase === "ready";
+  if (ready) {
+    try {
+      // Before the result: the wrapper looks for it once it sees the result, then closes the tab.
+      await writeFile(join(statusDir, HOST_OK_FILE), "");
+    } catch (error) {
+      console.error(`paseo-sbx: writing the ready file to ${statusDir} failed`, error);
+    }
   }
   const resultFile = join(statusDir, HOST_RESULT_FILE);
   try {
@@ -241,6 +272,7 @@ async function connectAndReport(
       console.error(`paseo-sbx: sending the notification for ${sandboxName} failed`, error);
     }
   }
+  return ready;
 }
 
 interface ConnectResult {

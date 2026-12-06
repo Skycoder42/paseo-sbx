@@ -6,7 +6,9 @@
  * writes the result to a second file there, which the wrapper waits for and prints. The status
  * directory is removed by the wrapper after exit code 0, once it printed the result or gave up
  * waiting, so the plugin cannot remove it before the wrapper read it; after any other ending the
- * plugin removes it. The plugin never removes a sandbox, whatever the outcome.
+ * plugin removes it. Only when the sandbox is ready the plugin also writes a third file, and the
+ * wrapper then ends without waiting for Enter. The plugin never removes a sandbox, whatever the
+ * outcome.
  */
 
 import { sbxCreateLabel } from "../shared/sandbox";
@@ -15,6 +17,11 @@ import { sbxCreateLabel } from "../shared/sandbox";
 export const STATUS_FILE = "exit-code";
 /** The file in the status directory that receives the plugin's host result for the terminal. */
 export const HOST_RESULT_FILE = "host-result";
+/**
+ * The empty file in the status directory that tells the wrapper the sandbox is ready. The plugin
+ * writes it before `HOST_RESULT_FILE`, so the wrapper sees it once it sees the result.
+ */
+export const HOST_OK_FILE = "host-ok";
 /** How long the terminal waits for the plugin after sbx succeeded. */
 export const HOST_WAIT_SECONDS = 240;
 
@@ -23,9 +30,10 @@ export const HOST_WAIT_SECONDS = 240;
  * `name`), runs `sbx env create --clone` in the terminal's directory, then writes the exit code to
  * `$1/exit-code` atomically (via a `.tmp` file and `mv`). After exit code 0 it waits up to `$4`
  * seconds for `$1/host-result`, prints it and removes `$1`; if `$1` is already gone, the plugin
- * stopped watching (e.g. a reload during `sbx env create`) and nobody will answer. Then it keeps the tab open until
- * Enter, so the output stays readable. The values arrive as positional parameters, so nothing
- * needs quoting.
+ * stopped watching (e.g. a reload during `sbx env create`) and nobody will answer. If `$1/host-ok`
+ * came with the result, the sandbox is ready and the wrapper ends with 0, which closes the tab.
+ * Otherwise it keeps the tab open until Enter, so the output stays readable. The values arrive as
+ * positional parameters, so nothing needs quoting.
  */
 const WRAPPER_SCRIPT = [
   `printf '\\033]0;%s\\007' "$3"`,
@@ -45,6 +53,10 @@ const WRAPPER_SCRIPT = [
   "  done",
   `  if [ -f "$1/${HOST_RESULT_FILE}" ]; then`,
   `    cat "$1/${HOST_RESULT_FILE}"`,
+  `    if [ -f "$1/${HOST_OK_FILE}" ]; then`,
+  '      rm -rf "$1"',
+  "      exit 0",
+  "    fi",
   "  else",
   '    echo "paseo-sbx did not report back within $4 s. Check the host with: paseo host ls"',
   "  fi",

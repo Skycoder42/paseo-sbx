@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { sbxCreateLabel, type StartInput, type StartOutput, startRpc } from "../shared/sandbox";
 import { Row, SectionHeader, type Styles, TextButton } from "./modal-parts";
+import { requestTerminalJump } from "./terminal-jump";
 
 const TITLE = "Sandbox";
 
@@ -97,8 +98,9 @@ type Done = Extract<StartOutput, { status: "done" }>;
 
 /**
  * Waits for the new terminal to reach the client state, focuses it once (which switches to its
- * workspace but does not select the tab) and closes the modal. If
- * it does not show up in time, the modal stays open and names the tab and the workspace.
+ * workspace but does not select the tab), asks the sidebar row to jump to it as well (which does
+ * select the tab) and closes the modal. If it does not show up in time, the modal stays open and
+ * names the tab and the workspace.
  */
 function Started({
   styles,
@@ -134,9 +136,11 @@ function Started({
     if (terminal !== undefined && !focused.current) {
       focused.current = true;
       paseo.terminals.ref(terminal).focus();
+      // The focus above switches the workspace; the sidebar row then selects the tab.
+      requestTerminalJump(terminalId);
       onClose();
     }
-  }, [terminal, paseo, onClose]);
+  }, [terminal, terminalId, paseo, onClose]);
 
   const label = sbxCreateLabel(result.sandboxName);
   return (

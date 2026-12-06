@@ -7,7 +7,7 @@ import {
   useTerminals,
 } from "@getpaseo/plugin/client";
 import { Icon, SidebarRow } from "@getpaseo/plugin/client/ui";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { SANDBOX_ICON } from "../shared/icon";
 import {
@@ -19,10 +19,17 @@ import {
   rowAction,
 } from "../shared/operations";
 import { OPEN_WORKSPACE_SCREEN } from "./open-workspace-screen";
+import { takeTerminalJump, usePendingTerminalJump } from "./terminal-jump";
 
 const SUBSCRIPTION_INPUT = {};
 const NO_OPERATIONS: readonly Operation[] = [];
 const ICON_SIZE = 16;
+
+/**
+ * How long the row waits after the terminal shows up before it jumps. Right away the app does not
+ * select the tab yet; 300 ms and 1000 ms did (plan 2026-12-04, Task 6 Step 1).
+ */
+const JUMP_DELAY_MS = 1000;
 
 /**
  * The status row at the bottom of the sidebar: the plugin's current sandbox start, or "SBX ready".
@@ -46,6 +53,7 @@ export function SidebarStatus({ theme, host, openScreen }: PluginSidebarItemProp
   );
   const terminal = useTerminals(terminalQuery)[0];
   const dismissRpc = useRpc(dismissOperationRpc);
+  useTerminalJump(host.id);
 
   const onPress = useCallback(() => {
     const dismiss = (id: string) => {
@@ -95,6 +103,42 @@ export function SidebarStatus({ theme, host, openScreen }: PluginSidebarItemProp
       trailing={trailing}
     />
   );
+}
+
+/**
+ * Jumps once to the terminal the modal asked for after Continue, whichever operation the row
+ * shows. The jump waits until the terminal is in the client state and then `JUMP_DELAY_MS`.
+ */
+function useTerminalJump(hostId: string) {
+  const paseo = usePaseo();
+  const pendingId = usePendingTerminalJump();
+  const query = useMemo(
+    () => ({
+      hosts: [hostId],
+      where: (terminal: PluginTerminalSnapshot) => terminal.ref.id === pendingId,
+    }),
+    [hostId, pendingId],
+  );
+  const terminal = useTerminals(query)[0];
+  // The snapshot object changes with every terminal update; that must not restart the delay.
+  const latest = useRef(terminal);
+  useEffect(() => {
+    latest.current = terminal;
+  });
+  const visible = terminal !== undefined;
+
+  useEffect(() => {
+    if (pendingId === null || !visible) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      const current = latest.current;
+      if (current !== undefined && takeTerminalJump(pendingId)) {
+        paseo.terminals.ref(current).focus();
+      }
+    }, JUMP_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [pendingId, visible, paseo]);
 }
 
 /** A spinner while the operation runs, a check mark once ready, an alert once failed. */

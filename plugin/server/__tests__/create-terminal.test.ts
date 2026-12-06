@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   createCommand,
+  HOST_OK_FILE,
   HOST_RESULT_FILE,
   STATUS_FILE,
   describeOutcome,
@@ -21,7 +22,8 @@ afterEach(() => {
  * Runs the wrapper with a fake `sbx` first on PATH that records its arguments, one per line. A
  * `hostResult` is written to the status directory before the start, as the plugin would. With
  * `removeStatusDir`, the fake `sbx` removes the status directory before it exits, as the plugin
- * does when it stops watching during `sbx env create`.
+ * does when it stops watching during `sbx env create`. With `hostOk`, the plugin's "ready" file is
+ * written as well.
  */
 function runWrapper(
   sbxExitCode: number,
@@ -31,7 +33,13 @@ function runWrapper(
     hostResult,
     hostWaitSeconds = 1,
     removeStatusDir = false,
-  }: { hostResult?: string; hostWaitSeconds?: number; removeStatusDir?: boolean } = {},
+    hostOk = false,
+  }: {
+    hostResult?: string;
+    hostWaitSeconds?: number;
+    removeStatusDir?: boolean;
+    hostOk?: boolean;
+  } = {},
 ) {
   const bin = tempDir();
   const argsFile = join(bin, "args.txt");
@@ -43,6 +51,9 @@ function runWrapper(
   chmodSync(sbx, 0o755);
   if (hostResult !== undefined) {
     writeFileSync(join(statusDir, HOST_RESULT_FILE), hostResult);
+  }
+  if (hostOk) {
+    writeFileSync(join(statusDir, HOST_OK_FILE), "");
   }
   const { command, args } = createCommand(statusDir, sandboxName, hostWaitSeconds);
   const result = spawnSync(command, args, {
@@ -84,6 +95,30 @@ describe("createCommand", () => {
     expect(result.stdout).toContain("sbx exited with 0. Press Enter to close this terminal.");
     expect(existsSync(dir)).toBe(false);
     expect(result.status).toBe(0);
+  });
+
+  it("ends without waiting for Enter once the sandbox is ready", () => {
+    const dir = tempDir();
+
+    const { result } = runWrapper(0, dir, "my-app-main-k3f9", {
+      hostResult: HOST_READY,
+      hostOk: true,
+    });
+
+    expect(result.stdout).toContain(`Waiting for the Paseo daemon in the sandbox…\n${HOST_READY}`);
+    expect(result.stdout).not.toContain("Press Enter");
+    expect(existsSync(dir)).toBe(false);
+    expect(result.status).toBe(0);
+  });
+
+  it("ignores the ready file while the result is missing", () => {
+    const dir = tempDir();
+
+    const { result } = runWrapper(0, dir, "my-app-main-k3f9", { hostOk: true });
+
+    expect(result.stdout).toContain("paseo-sbx did not report back within 1 s.");
+    expect(result.stdout).toContain("sbx exited with 0. Press Enter to close this terminal.");
+    expect(existsSync(dir)).toBe(false);
   });
 
   it("gives up waiting after the wait time", () => {

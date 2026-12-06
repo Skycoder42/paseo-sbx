@@ -3,7 +3,7 @@
 > Schneidet die Umsetzung von [DESIGN.md](DESIGN.md) in kleine, prüfbare Schritte.
 > Grundlage sind die Ergebnisse der [Machbarkeitsprüfung](FEASIBILITY.md).
 
-Stand: 2026-12-04
+Stand: 2026-12-06
 
 ## Regeln für jeden Meilenstein
 
@@ -55,7 +55,7 @@ Alle Abnahmen nutzen dieselbe Umgebung, damit Ergebnisse vergleichbar bleiben.
 | M12 ✅ | Sandbox im Terminal erstellen | Nach „Weiter“ gibt die Nutzerin den Plan in einem Terminal-Tab frei; danach existiert eine Sandbox mit dem Ziel-Branch. | P2, P5, S4, S7 |
 | M13 ✅ | Host einbinden | Der Daemon der neuen Sandbox erscheint automatisch als Host in der App. | P6, H1 |
 | M14 | Workspace anlegen | Der SBX-Workspace erscheint unter dem richtigen Projekt und ist benutzbar. **Erster nutzbarer Stand.** | P2, H2 |
-| M14.5 | Status in der Sidebar | Eine Zeile unten in der Sidebar zeigt jederzeit, was das Plugin gerade tut, und führt per Klick zum passenden Ort. | – |
+| M14.5 ✅ | Status in der Sidebar | Eine Zeile unten in der Sidebar zeigt jederzeit, was das Plugin gerade tut, und führt per Klick zum passenden Ort. | – |
 | **Phase D – Lebenszyklus** ||||
 | M15 | Neustart | Nach einem Neustart von Mac oder Paseo ist der SBX-Workspace ohne Handgriff wieder nutzbar. | S6, H3 |
 | M16 | Archivieren erkennen | Das Plugin auf dem Mac bemerkt, dass ein SBX-Workspace archiviert wurde, und protokolliert es. | P3 |
@@ -717,7 +717,7 @@ anlegen und benutzen.
 
 **Nicht enthalten:** Aufräumen beim Archivieren, VS Code, Setup-Befehle.
 
-### M14.5 – Status in der Sidebar
+### M14.5 – Status in der Sidebar ✅
 
 **Ziel:** Der Fortschritt beim Anlegen ist jederzeit sichtbar, auch nachdem das
 Modal geschlossen ist. Die Zeile ist zugleich der spätere Einstieg in eine
@@ -737,6 +737,10 @@ Verwaltungsseite für Sandboxes.
   Workspace oder quittiert einen Fehler.
 - Mehrere Sandboxes gleichzeitig: „fertig“ und „Fehler“ gehen vor. Sonst zeigt
   die Zeile den zuletzt geänderten Vorgang.
+- Nach „Continue“ springt die Zeile einmal von selbst zum Terminal und wählt den
+  Tab aus, nur im Client, in dem „Continue“ gedrückt wurde.
+- Bei Erfolg schließt sich das Terminal ohne Enter. Der markierte Workspace des
+  Plugins im Haupt-Checkout wird archiviert, wenn er sonst leer ist.
 
 **Abnahme:** siehe
 [Umsetzungsplan](plans/2026-12-04-status-in-der-sidebar.md#abnahme).
@@ -745,6 +749,20 @@ Verwaltungsseite für Sandboxes.
 `SidebarRow` im Footer gezeigt (Text, Zähler, Spinner, Fortschrittsbalken,
 Button, eine Zeile je Vorgang), dazu Popover und eigenen Screen. Alle haben
 funktioniert. Gewählt ist eine Zeile mit Spinner rechts.
+
+**Ergebnis (2026-12-06):** Abnahme 1–9 bestanden. Navigation aus der
+Footer-Zeile (Task 1 des Plans): `terminals.ref(ref).focus()` springt zum
+Terminal, ein unsichtbarer Sprung-Screen `open-workspace` öffnet den Workspace
+auf dem Sandbox-Host. Paseo baut die Subscription nach einem Plugin-Reload und
+nach einem Neuladen der App selbst neu auf (FEASIBILITY, P2). Der Speicher der
+Vorgänge lebt nur im Prozess (Ansatz A): Nach einem Plugin-Reload zeigt die
+Zeile „SBX ready“, ein unterbrochener Vorgang verschwindet ohne Hinweis. Das
+Speichern (Ansatz B) steht bei den optionalen Meilensteinen.
+
+**Ergebnis Nachtrag (2026-12-06):** Abnahme von Task 6 des Plans bestanden.
+Der Sprung aus der Zeile wählt den Tab aus, wenn er verzögert kommt (1000 ms).
+Paseo kann Workspaces nicht löschen; das Plugin archiviert seinen leeren
+Terminal-Workspace stattdessen.
 
 **Nicht enthalten:** Verwaltungsseite und Aktionen auf Sandboxes, Inhalt der
 Zeile im Ruhezustand über „SBX ready“ hinaus, Fortsetzen eines Vorgangs nach
@@ -964,3 +982,12 @@ denselben Regeln geschnitten.
 | Skripte mit dauerhaftem Port | T2, K4 | Ein Dev-Server-Skript in der Sandbox ist vom Mac aus über den Link in der App erreichbar. |
 | Reparatur bei Versionsabweichung | H5 | Aus der Meldung in M20 heraus startet ein Agent in einem lokalen Worktree, der die sbx-env anhebt. |
 | Sprung in den neuen Workspace | P2 | Nach dem Anlegen öffnet die App den SBX-Workspace direkt (falls in M14 ein Weg gefunden wurde; das Modal ist dann schon geschlossen). |
+| Status übersteht Plugin-Neustart | M14.5 | Die Vorgänge der Sidebar-Zeile landen in einer Datei (Ansatz B) oder in Workspace-Metadaten (B′). Nach einem Plugin-Reload zeigt die Zeile einen unterbrochenen Vorgang als `failed` mit dem Weg zum Aufräumen. Ansätze: [Plan, Neustart und verlorener Zustand](plans/2026-12-04-status-in-der-sidebar.md#neustart-und-verlorener-zustand). |
+
+---
+
+## Ideen für später
+- "--force" mode fürs Terminal
+- Erkennung, dass ein Input offen ist => symbal im tray
+- Indicator (auch) am sbx create worktree
+- namen der sandboxes verkürzen

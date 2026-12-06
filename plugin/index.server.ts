@@ -1,7 +1,9 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { PluginServerContext } from "@getpaseo/plugin/server";
+import { execCommand, type PluginServerContext } from "@getpaseo/plugin/server";
+import { listAgentEntries } from "./server/cleanup";
+import { git } from "./server/git";
 import { probeSandboxDaemon } from "./server/host";
 import { createOperationStore } from "./server/operations";
 import { runPreflight } from "./server/preflight";
@@ -59,6 +61,20 @@ export default function contribute(server: PluginServerContext) {
       },
       notify: (notification) => server.notifications.send(notification),
       operations,
+      cleanup: {
+        getWorkspace: (workspaceId) => context.paseo.workspaces.ref(workspaceId).refresh(),
+        listTerminalIds: async (workspaceId) => {
+          const { entries } = await context.paseo.terminals.list({ workspaceId });
+          return entries.map((terminal) => terminal.id);
+        },
+        listAgents: () => listAgentEntries((options) => context.paseo.agents.list(options)),
+        gitStatus: (mainCheckout) =>
+          git(execCommand, mainCheckout, ["status", "--porcelain", "--untracked-files=normal"]),
+        archive: async (workspaceId) => {
+          const { error } = await context.paseo.workspaces.ref(workspaceId).archive();
+          return { error: error ?? null };
+        },
+      },
       signal: stopped.signal,
     }),
   );

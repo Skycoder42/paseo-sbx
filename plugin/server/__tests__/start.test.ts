@@ -3,9 +3,11 @@ import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BaseRef } from "../../shared/preflight";
 import { type StartOutput, startRpc } from "../../shared/sandbox";
+import type { CleanupDeps, cleanUpTerminalWorkspace } from "../cleanup";
 import {
   createCommand,
   describeOutcome,
+  HOST_OK_FILE,
   HOST_RESULT_FILE,
   STATUS_FILE,
   type WatchOutcome,
@@ -50,7 +52,7 @@ async function shownFingerprint(
 
 /**
  * Fakes for every dependency; `watch` resolves with `outcome` unless a promise is given,
- * `connectHost` with `hostOutcome` and `setUpWorkspace` with `workspaceOutcome`.
+ * `connectHost` with `hostOutcome` and `setUpWorkspace` with `workspaceOutcome`. `cleanUp` archives.
  */
 function fakeDeps(
   overrides: Partial<StartDeps> = {},
@@ -90,6 +92,14 @@ function fakeDeps(
     },
     setUpWorkspace,
     operations: createOperationStore(() => "op-1"),
+    cleanup: {
+      getWorkspace: vi.fn<CleanupDeps["getWorkspace"]>(() => Promise.resolve(null)),
+      listTerminalIds: vi.fn<CleanupDeps["listTerminalIds"]>(() => Promise.resolve([])),
+      listAgents: vi.fn<CleanupDeps["listAgents"]>(() => Promise.resolve([])),
+      gitStatus: vi.fn<CleanupDeps["gitStatus"]>(() => Promise.resolve("")),
+      archive: vi.fn<CleanupDeps["archive"]>(() => Promise.resolve({ error: null })),
+    },
+    cleanUp: vi.fn<typeof cleanUpTerminalWorkspace>(() => Promise.resolve({ kind: "archived" })),
     signal: new AbortController().signal,
     ...overrides,
   } satisfies StartDeps;
@@ -482,6 +492,7 @@ describe("connecting the host and the workspace", () => {
     await vi.waitFor(() => expect(deps.removeDir).toHaveBeenCalledWith(STATUS_DIR));
     expect(deps.connectHost).not.toHaveBeenCalled();
     expect(deps.notify).not.toHaveBeenCalled();
+    expect(deps.cleanUp).not.toHaveBeenCalled();
   });
 
   it("logs a host result that cannot be written", async () => {
@@ -538,6 +549,117 @@ describe("connecting the host and the workspace", () => {
       ),
     );
     expect(existsSync(join(dir, HOST_RESULT_FILE))).toBe(true);
+  });
+});
+
+describe("closing the terminal and archiving the workspace", () => {
+  it("writes the ready file and archives the plugin's own workspace once ready", async () => {
+    const repo = createRepo();
+    const dir = tempDir();
+    const deps = fakeDeps({ makeStatusDir: () => Promise.resolve(dir) });
+
+    await start(repo, deps);
+
+    await vi.waitFor(() => expect(deps.cleanUp).toHaveBeenCalled());
+    expect(readFileSync(join(dir, HOST_OK_FILE), "utf8")).toBe("");
+    expect(existsSync(join(dir, HOST_RESULT_FILE))).toBe(true);
+    const [cleanupDeps, input, signal] = vi.mocked(deps.cleanUp).mock.calls[0] ?? [];
+    expect(input).toEqual({
+      operationId: "op-1",
+      workspaceId: "ws-new",
+      terminalId: "term-1",
+      mainCheckout: repo.path,
+    });
+    expect(signal).toBe(deps.signal);
+    expect(cleanupDeps?.getWorkspace).toBe(deps.cleanup.getWorkspace);
+    expect(cleanupDeps?.archive).toBe(deps.cleanup.archive);
+    expect(cleanupDeps?.operations()).toEqual(deps.operations.snapshot());
+    expect(cleanupDeps?.now()).toBeGreaterThan(0);
+    await expect(cleanupDeps?.sleep(1000, AbortSignal.abort())).rejects.toThrow("aborted");
+    cleanupDeps?.log("cleanup ws-new: archived");
+    expect(logSpy).toHaveBeenCalledWith("paseo-sbx: cleanup ws-new: archived");
+  });
+
+  it("closes the terminal but keeps a workspace the user created", async () => {
+    const repo = createRepo();
+    const dir = tempDir();
+    const deps = fakeDeps({
+      makeStatusDir: () => Promise.resolve(dir),
+      listWorkspaces: workspacesIn({ id: "ws-mine", name: "Mine", workspaceDirectory: repo.path }),
+    });
+
+    await start(repo, deps);
+
+    await vi.waitFor(() => expect(deps.notify).toHaveBeenCalled());
+    expect(existsSync(join(dir, HOST_OK_FILE))).toBe(true);
+    expect(deps.cleanUp).not.toHaveBeenCalled();
+  });
+
+  it("neither closes the terminal nor archives when the workspace cannot be created", async () => {
+    const repo = createRepo();
+    const dir = tempDir();
+    const deps = fakeDeps(
+      { makeStatusDir: () => Promise.resolve(dir) },
+      { kind: "exited", code: 0 },
+      { kind: "online", serverId: "srv_1" },
+      { kind: "failed", message: "project not found" },
+    );
+
+    await start(repo, deps);
+
+    await vi.waitFor(() => expect(deps.notify).toHaveBeenCalled());
+    expect(existsSync(join(dir, HOST_RESULT_FILE))).toBe(true);
+    expect(existsSync(join(dir, HOST_OK_FILE))).toBe(false);
+    expect(deps.cleanUp).not.toHaveBeenCalled();
+  });
+
+  it("neither closes the terminal nor archives when the host is not online", async () => {
+    const repo = createRepo();
+    const dir = tempDir();
+    const deps = fakeDeps(
+      { makeStatusDir: () => Promise.resolve(dir) },
+      { kind: "exited", code: 0 },
+      { kind: "daemon-timeout" },
+    );
+
+    await start(repo, deps);
+
+    await vi.waitFor(() => expect(deps.notify).toHaveBeenCalled());
+    expect(existsSync(join(dir, HOST_OK_FILE))).toBe(false);
+    expect(deps.cleanUp).not.toHaveBeenCalled();
+  });
+
+  it("does not archive when the plugin stopped while the workspace was created", async () => {
+    const repo = createRepo();
+    const dir = tempDir();
+    const controller = new AbortController();
+    const deps = fakeDeps({
+      makeStatusDir: () => Promise.resolve(dir),
+      signal: controller.signal,
+      setUpWorkspace: vi.fn<typeof setUpSandboxWorkspace>(() => {
+        controller.abort();
+        return Promise.resolve({ kind: "created", workspaceId: "ws_1" });
+      }),
+    });
+
+    await start(repo, deps);
+
+    await vi.waitFor(() => expect(existsSync(join(dir, HOST_RESULT_FILE))).toBe(true));
+    expect(deps.cleanUp).not.toHaveBeenCalled();
+  });
+
+  it("logs a ready file that cannot be written and still archives", async () => {
+    const repo = createRepo();
+    const missing = join(tempDir(), "gone");
+    const deps = fakeDeps({ makeStatusDir: () => Promise.resolve(missing) });
+
+    await start(repo, deps);
+
+    await vi.waitFor(() => expect(deps.cleanUp).toHaveBeenCalled());
+    expect(console.error).toHaveBeenCalledWith(
+      `paseo-sbx: writing the ready file to ${missing} failed`,
+      expect.objectContaining({ code: "ENOENT" }),
+    );
   });
 });
 
