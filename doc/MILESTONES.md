@@ -57,7 +57,7 @@ Alle Abnahmen nutzen dieselbe Umgebung, damit Ergebnisse vergleichbar bleiben.
 | M14 ✅ | Workspace anlegen | Der SBX-Workspace erscheint unter dem richtigen Projekt und ist benutzbar. **Erster nutzbarer Stand.** | P2, H2 |
 | M14.5 ✅ | Status in der Sidebar | Eine Zeile unten in der Sidebar zeigt jederzeit, was das Plugin gerade tut, und führt per Klick zum passenden Ort. | – |
 | **Phase D – Lebenszyklus** ||||
-| M15 | Neustart | Nach einem Neustart von Mac oder Paseo ist der SBX-Workspace ohne Handgriff wieder nutzbar. | S6, H3 |
+| M15 ✅ | Neustart | Nach einem Neustart von Mac oder Paseo ist der SBX-Workspace ohne Handgriff wieder nutzbar. | S6, H3 |
 | M16 | Archivieren erkennen | Das Plugin auf dem Mac bemerkt, dass ein SBX-Workspace archiviert wurde, und protokolliert es. | P3 |
 | M17 | Sandbox entfernen | Beim Archivieren werden Commits gesichert, Sandbox und Host entfernt. | P3, S7, H3 |
 | M18 | Verwaiste Hosts aufräumen | Hosts, deren Sandbox nicht mehr existiert, verschwinden automatisch. | H3 |
@@ -785,7 +785,7 @@ einem Neustart des Plugins.
 
 ## Phase D – Lebenszyklus
 
-### M15 – Neustart
+### M15 – Neustart ✅
 
 **Ziel:** Die Zeile „Paseo wird gestartet“ aus dem
 [Lebenszyklus](DESIGN.md#4-lebenszyklus-der-sandbox) gilt.
@@ -805,6 +805,10 @@ aktivieren).
 4. Neustart des Macs, danach Paseo starten: wie 2.
 5. Gemessene Zeit bis „wieder nutzbar“ ist im Protokoll notiert.
 
+**Ergebnis (2026-12-06):** Abnahme 1–4 bestanden. Paseos Wiederverbinden über
+SSH startet Sandbox und Daemon von selbst (S6). Ein Abgleich beim Start des
+Plugins ist nicht nötig, das Plugin bleibt für diesen Meilenstein unverändert.
+
 **Nicht enthalten:** Versionsprüfung des Daemons nach dem Neustart.
 
 ### M16 – Archivieren erkennen
@@ -814,23 +818,38 @@ archiviert wurde. Es zerstört noch nichts.
 
 **Inkrement:**
 
-- Festlegung des Mechanismus über Daemon-Grenzen hinweg (Kandidat: Lösungsidee
-  aus P3, Abgleich per SSH). Die Entscheidung wird in der Machbarkeitsprüfung
-  nachgetragen.
-- Ein Abgleich im Mac-Plugin beim Start und danach regelmäßig. Er unterscheidet
-  „archiviert“ eindeutig von „nicht erreichbar“ und „Daemon-Zustand verloren“.
+- Mechanismus (ausgewählte Lösung, Spike 2026-12-06): Das Mac-Plugin liest per
+  `ssh <name>.sbx` die Workspace-Registry des Daemons in der Sandbox
+  (`~/.paseo/projects/workspaces.json`). Ein Eintrag mit der Markierung
+  `paseo-sbx` und gesetztem `archivedAt` heißt „archiviert“. Ablauf und Belege
+  in der [Machbarkeitsprüfung, P3](FEASIBILITY.md#entscheidung-spike-m16-2026-12-06-abgleich-der-registry-per-ssh).
+- Ein Abgleich im Mac-Plugin, sobald die App verbunden ist, und danach
+  regelmäßig. Die Host-Liste kommt aus dem SDK (`paseo.hosts.list()` im Kontext
+  der Subscription der Seitenleiste), nicht über die CLI. Er unterscheidet
+  „archiviert“ eindeutig von „aktiv“, „gestoppt“, „nicht erreichbar“ und
+  „Daemon-Zustand verloren“. Gestoppte Sandboxes fragt er nicht ab, weil SSH sie
+  wecken würde.
 - Das Ergebnis wird protokolliert und ist im Log sichtbar, ohne weitere Aktion.
 
 **Abnahme:**
 
 1. SBX-Workspace in der App archivieren → innerhalb des Abgleich-Intervalls
    protokolliert das Plugin „archiviert“ für genau diese Sandbox.
-2. Docker Desktop bzw. den sbx-Daemon stoppen → kein „archiviert“, sondern
-   „nicht erreichbar“.
-3. Mac-Daemon zum Zeitpunkt des Archivierens gestoppt, danach gestartet → das
-   Archivieren wird beim Start erkannt (kein verlorenes Ereignis).
+2. sbx-Daemon stoppen (`sbx daemon stop`) → kein „archiviert“, sondern
+   „gestoppt“. `sbx ls` startet den sbx-Daemon dabei neu, die Sandboxes bleiben
+   gestoppt. Schlägt `sbx ls` fehl (Unit-Test) → „nicht erreichbar“.
+3. Mac-Daemon zum Zeitpunkt des Archivierens gestoppt, danach mit der App
+   gestartet → das Archivieren wird beim ersten Abgleich erkannt (kein
+   verlorenes Ereignis).
 4. Ein zweiter, nicht archivierter SBX-Workspace wird nicht gemeldet.
 5. Unit-Tests für die Entscheidungslogik (archiviert / aktiv / unklar).
+
+**Ergebnis Spike (2026-12-06):** Verglichen wurden Abgleich über das SDK,
+zweites Plugin in der Sandbox, Erkennung im Client-Teil und Abfrage der Registry
+per SSH. Nur die Registry unterscheidet „archiviert“ von „gelöscht“ und
+„Zustand verloren“. Der Spike hat sie mit zwei SBX-Workspaces bestätigt,
+einschließlich Archivieren bei gestopptem Mac-Daemon und fehlender Registry.
+Umsetzung: [Plan](plans/2026-12-06-archivieren-erkennen.md).
 
 **Nicht enthalten:** Entfernen der Sandbox.
 

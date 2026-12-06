@@ -1,0 +1,135 @@
+import { describe, expect, it, vi } from "vitest";
+import { listSandboxHosts, listSandboxes, readSandbox, REMOTE_SCRIPT } from "../archive-probe";
+import type { HostEntry } from "../archive-watch";
+import { COMMAND_TIMEOUT_MS, type RunCommand } from "../run-command";
+
+const NAME = "my-app-main-k3f9";
+
+function failing(fields: Record<string, unknown>): RunCommand {
+  return () => Promise.reject(Object.assign(new Error("Command failed"), fields));
+}
+
+function answering(stdout: string): RunCommand {
+  return () => Promise.resolve({ stdout, stderr: "" });
+}
+
+describe("listSandboxHosts", () => {
+  it("returns the marked hosts", async () => {
+    const entries: HostEntry[] = [
+      { serverId: "srv_1", metadata: { "sbx-sandbox": NAME } },
+      { serverId: "srv_2", metadata: {} },
+      { serverId: "srv_3" },
+    ];
+    const result = await listSandboxHosts({ list: () => Promise.resolve({ hosts: entries }) });
+    expect(result).toEqual({ ok: true, hosts: [{ sandboxName: NAME, serverId: "srv_1" }] });
+  });
+
+  it("turns a failing list into a reason", async () => {
+    const result = await listSandboxHosts({
+      list: () => Promise.reject(new Error("daemon gone")),
+    });
+    expect(result).toEqual({ ok: false, reason: "host list failed: daemon gone" });
+  });
+
+  it("describes a thrown non-error", async () => {
+    const result = await listSandboxHosts({ list: () => Promise.reject("boom") });
+    expect(result).toEqual({ ok: false, reason: "host list failed: boom" });
+  });
+});
+
+describe("listSandboxes", () => {
+  it("runs sbx ls --json with a timeout and maps the status", async () => {
+    const run = vi.fn<RunCommand>(answering('[{"name":"a","status":"running"}]'));
+    expect(await listSandboxes(run)).toEqual({ ok: true, status: new Map([["a", "running"]]) });
+    expect(run).toHaveBeenCalledWith("sbx", ["ls", "--json"], { timeout: COMMAND_TIMEOUT_MS });
+  });
+
+  it("fails on output that is no JSON array", async () => {
+    expect(await listSandboxes(answering("No sandboxes found."))).toEqual({
+      ok: false,
+      reason: "sbx ls returned no JSON array",
+    });
+  });
+
+  it("fails with the first stderr line on a non-zero exit", async () => {
+    const run = failing({ code: 1, stderr: "\nERROR: not logged in\nmore" });
+    expect(await listSandboxes(run)).toEqual({
+      ok: false,
+      reason: "sbx ls failed with exit code 1: ERROR: not logged in",
+    });
+  });
+
+  it("fails when sbx is missing", async () => {
+    const result = await listSandboxes(failing({ code: "ENOENT" }));
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.reason).toMatch(/^sbx ls was not found on PATH/);
+  });
+
+  it("fails on a timeout", async () => {
+    expect(await listSandboxes(failing({ killed: true, signal: "SIGTERM" }))).toEqual({
+      ok: false,
+      reason: "sbx ls did not answer within 10 s",
+    });
+  });
+});
+
+describe("readSandbox", () => {
+  it("runs the script as one ssh argument, non-interactive, with timeouts", async () => {
+    const run = vi.fn<RunCommand>(answering("server-id srv_1\n[]\n"));
+    expect(await readSandbox(NAME, run)).toEqual({
+      kind: "ok",
+      serverId: "srv_1",
+      registry: "[]\n",
+    });
+    expect(run).toHaveBeenCalledWith(
+      "ssh",
+      ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5", `${NAME}.sbx`, REMOTE_SCRIPT],
+      { timeout: COMMAND_TIMEOUT_MS },
+    );
+  });
+
+  it("reads the daemon id and registry from the Paseo home, exiting 3 without registry", () => {
+    expect(REMOTE_SCRIPT).toBe(
+      [
+        'home="${PASEO_HOME:-$HOME/.paseo}"',
+        `printf 'server-id %s\\n' "$(cat "$home/server-id" 2>/dev/null)"`,
+        'cat "$home/projects/workspaces.json" 2>/dev/null || exit 3',
+      ].join("\n"),
+    );
+  });
+
+  it("reports a missing server id as null", async () => {
+    expect(await readSandbox(NAME, answering("server-id \n[]"))).toEqual({
+      kind: "ok",
+      serverId: null,
+      registry: "[]",
+    });
+  });
+
+  it("reports exit 3 as a missing registry", async () => {
+    expect(await readSandbox(NAME, failing({ code: 3, stderr: "" }))).toEqual({
+      kind: "no-registry",
+    });
+  });
+
+  it("reports an ssh error with exit code and first stderr line", async () => {
+    const run = failing({ code: 255, stderr: "ssh: connect to host: Connection refused\n" });
+    expect(await readSandbox(NAME, run)).toEqual({
+      kind: "failed",
+      reason: "ssh failed with exit code 255: ssh: connect to host: Connection refused",
+    });
+  });
+
+  it("reports a timeout", async () => {
+    expect(await readSandbox(NAME, failing({ killed: true, signal: "SIGTERM" }))).toEqual({
+      kind: "failed",
+      reason: "ssh did not answer within 10 s",
+    });
+  });
+
+  it("reports a missing ssh", async () => {
+    const result = await readSandbox(NAME, failing({ code: "ENOENT" }));
+    expect(result.kind).toBe("failed");
+    expect(result.kind === "failed" && result.reason).toMatch(/^ssh was not found on PATH/);
+  });
+});

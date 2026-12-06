@@ -67,7 +67,7 @@ zeigen (siehe [Spike-Kandidaten](#spike-kandidaten)).
 |---|---|---|---|
 | P1 | Dritte Option im Workspace-Dropdown | erledigt (Action im Dialog) | niedrig |
 | P2 | Workspace auf anderen Host umleiten | erledigt (direkt auf dem Sandbox-Host anlegen; lokaler Workspace im Haupt-Checkout für das Terminal) | niedrig |
-| P3 | Lebenszyklus-Hooks (Anlegen, Archivieren, Start) | teilweise, Spike nötig | **hoch** |
+| P3 | Lebenszyklus-Hooks (Anlegen, Archivieren, Start) | geklärt (Archivieren per Abgleich der Registry über SSH, Spike M16) | niedrig |
 | P4 | Host-Prozesse aus dem Plugin starten | geklärt | niedrig |
 | P5 | Terminal-Ansicht für die sbx-Freigabe | erledigt (Freigabe im Terminal, Spike 2026-12-02) | niedrig |
 | P6 | Hosts per Plugin anlegen und entfernen | geklärt (`hosts.add` aus dem Plugin, M13) | niedrig |
@@ -86,7 +86,7 @@ zeigen (siehe [Spike-Kandidaten](#spike-kandidaten)).
 | S3 | Klon-Modus ohne Host-Mount | erledigt (schreibgeschützte Klon-Quelle akzeptiert) | niedrig |
 | S4 | Freigabe bei `sbx env create` | erledigt (interaktiv im Terminal, ohne `--force`) | niedrig |
 | S5 | Paseo-Daemon dauerhaft in der Sandbox | geklärt | niedrig |
-| S6 | Sandbox nach Neustart wieder starten | teilweise | niedrig |
+| S6 | Sandbox nach Neustart wieder starten | geklärt (Abnahme M15) | niedrig |
 | S7 | Sandbox beim Archivieren entfernen | geklärt | mittel |
 | S8 | Agent-Credentials in der Sandbox | geklärt (funktioniert) | niedrig |
 | S9 | Git-Push/Pull aus der Sandbox | geklärt (mit konfiguriertem Secret) | niedrig |
@@ -320,6 +320,9 @@ Beides ist ungetestet.
 
 #### Lösungsidee: Plugin auf beiden Daemons, Rückmeldung per SSH
 
+> **Verworfen (2026-12-06).** Gewählt ist der Abgleich der Registry per SSH, siehe
+> [Entscheidung](#entscheidung-spike-m16-2026-12-06-abgleich-der-registry-per-ssh).
+
 > **Nur eine Idee (Stand 2026-11-25).** Die Bausteine sind belegt, die Idee als
 > Ganzes nicht. Ob sie sinnvoll ist und wie sie genau funktioniert, muss vor der
 > Implementierung noch einmal genau geprüft werden.
@@ -372,10 +375,72 @@ Worauf zu achten ist:
   im Kit, und `sbx env rm` braucht vermutlich eine Freigabe (S7). Die Version des
   Plugins in der Sandbox muss zu der auf dem Mac passen (vgl. H5).
 
-**Bewertung:** teilweise. Die Hooks sind belegt, der Weg über Daemon-Grenzen
-braucht einen Spike. Die Lösungsidee oben ist ein Kandidat dafür.
+#### Entscheidung (Spike M16, 2026-12-06): Abgleich der Registry per SSH
 
-**Blocker-Potenzial:** **hoch**, weil das Ziel 4 (Lebenszyklus) davon abhängt
+Recherche im Quellcode von Paseo 0.18.2 und ein Spike mit zwei echten
+SBX-Workspaces. Verglichen wurden vier Wege: Abgleich über das SDK
+(`hosts.client(id)`), zweites Plugin in der Sandbox (Lösungsidee oben),
+Erkennung im Client-Teil der App und Abfrage per SSH. Gewählt ist die Abfrage
+per SSH.
+
+Warum die anderen Wege nicht tragen:
+
+- **SDK und CLI zeigen archivierte Workspaces nicht.** Der Server filtert sie
+  heraus (`paseo:packages/server/src/server/workspace-directory.ts:174`), die
+  Abfrage kennt keinen Schalter dafür. Ein fehlender Workspace kann archiviert,
+  gelöscht oder verloren sein.
+- **Im Hintergrund hat das Plugin weiterhin kein SDK.** `PluginServerContext`
+  hat in 0.18.2 kein `paseo`.
+- **Ein zweites Plugin in der Sandbox** hätte dieselbe Lücke („no replay“) und
+  bräuchte trotzdem einen Abgleich, dazu ein zweites Paket im Kit.
+- **Der Client-Teil der App** sieht alle Hosts, aber nur, solange die App läuft.
+
+Was der Spike belegt:
+
+- Archivieren löscht nichts. Es setzt `archivedAt` im Eintrag in
+  `~/.paseo/projects/workspaces.json` des Daemons in der Sandbox (JSON-Array).
+  Der Eintrag behält die Markierung `paseo-sbx` (P7). Die Datei gehört dem
+  Nutzer `agent`, als der auch `ssh <name>.sbx` läuft.
+- Die App kennt kein Wiederherstellen eines archivierten Workspaces.
+  „Archiviert“ ist endgültig.
+- Ein Archivieren bei gestopptem Mac-Daemon wird beim ersten Abgleich nach dem
+  Start (mit verbundener App) erkannt.
+- Fehlt die Registry, kommt „Zustand verloren“ heraus, nie „archiviert“. Der
+  Daemon legt beim Start keine neue an. Seine Kennung steht in
+  `~/.paseo/server-id` und muss zur `serverId` des Hosts passen.
+- `ssh <name>.sbx` und `sbx exec` **wecken** eine gestoppte Sandbox (7–10 s). Eine
+  laufende antwortet in 0,5–0,8 s.
+- `sbx ls --json` liefert je Sandbox `name` und `status` (`running`, `stopped`)
+  in 0,2–0,3 s. Ein gestoppter sbx-Daemon wird dabei mitgestartet (bis 8 s), die
+  Sandboxes bleiben gestoppt. Schlägt `sbx ls` fehl (z. B. ohne
+  Docker-Anmeldung), endet es mit Exit 1.
+
+Ablauf des Abgleichs im Mac-Plugin, sobald die App verbunden ist, und danach
+regelmäßig:
+
+1. Sandboxes sind die Hosts mit der Metadaten-Markierung `sbx-sandbox`, gelesen
+   per `paseo.hosts.list()` aus dem Kontext der Subscription, die die
+   Seitenleiste offen hält. `contribute()` hat keinen Paseo-Client, ein
+   Subscription-Kontext schon. Ohne offene App gibt es keinen Abgleich, ein
+   Archivieren fällt dann beim nächsten Öffnen auf (Entscheidung 2026-12-06,
+   kein Umweg über die `paseo`-CLI).
+2. Einmal `sbx ls --json`. Schlägt es fehl, gilt für alle „nicht erreichbar“.
+3. Fehlt eine Sandbox, gilt „weg“ (M18). Läuft sie nicht, wird sie **nicht**
+   abgefragt, sonst würde der Abgleich sie wecken.
+4. Für jede laufende Sandbox per `ssh <name>.sbx` die Registry und `server-id`
+   lesen. Transport-Fehler → „nicht erreichbar“. Datei fehlt, kein markierter
+   Eintrag oder andere `server-id` → „Zustand verloren“.
+5. Markierter Eintrag mit `archivedAt` → „archiviert“, sonst „aktiv“.
+
+Die Registry ist ein internes Format. Kit und Plugin ziehen dieselbe
+Paseo-Version (H5, M8). Ein Formatwechsel ergibt „nicht erreichbar“, „Zustand
+verloren“ oder „aktiv“, nie „archiviert“.
+
+**Bewertung:** geklärt. Anlegen nutzt die Hooks des Mac-Daemons, den Start
+übernimmt Paseos Wiederverbinden (S6, M15), das Archivieren erkennt der Abgleich
+oben.
+
+**Blocker-Potenzial:** niedrig
 
 ### P4 – Host-Prozesse aus dem Plugin starten
 
@@ -1095,8 +1160,12 @@ aus `~/.sbxenv.yaml` gelten.
 - Das Plugin muss dafür also eventuell gar nichts tun.
 - Kehrseite: siehe H3 (Sandboxes lassen sich nicht gestoppt halten).
 
-**Bewertung:** teilweise. Der Mechanismus ist belegt, ein Neustart-Test mit den
-aktuellen Versionen steht aus.
+**Nachtrag (2026-12-06, Abnahme M15):** Der Mechanismus trägt mit den aktuellen
+Versionen. Nach Beenden und Neustart von Paseo, nach `sbx stop <name>` und nach
+einem Neustart des Macs ist der SBX-Workspace ohne Handgriff wieder nutzbar,
+uncommittete Änderungen bleiben erhalten. Das Plugin muss dafür nichts tun.
+
+**Bewertung:** geklärt
 
 **Blocker-Potenzial:** niedrig
 
@@ -1410,7 +1479,7 @@ Planung der Spikes erfolgt gemeinsam.
 |---|---|---|
 | 1 | ~~**Klon-Strategie**: Trägt Ausweg a aus S2 (Branch im Haupt-Checkout auschecken, mit `--clone` erstellen, Branch zurücksetzen) mit sbx v0.54.1, inklusive Rückweg der Commits über `sandbox-<name>`?~~ **Erledigt (2026-11-26):** Ausweg a trägt, Ergebnisse in S2 | S2, H2 |
 | 2 | ~~**Workspace auf dem Sandbox-Host per Plugin anlegen**: Action im Dialog, `hosts.add` und `hosts.client(id).workspaces.create` aus dem Plugin; Darstellung in der App (Gruppierung, Host-Badge); gibt es einen Weg, direkt in den neuen Workspace zu springen?~~ **Erledigt (2026-12-06):** in M13, M14 und M14.5 umgesetzt, Ergebnisse in P2, P6, P7 und H2 | P2, P6, H2 |
-| 3 | **Lebenszyklus über Daemon-Grenzen**: Archivieren auf dem Sandbox-Host beobachten (Kandidat: Plugin auf beiden Daemons, Abgleich per SSH, siehe P3), Sandbox entfernen, Host austragen; Routine-Check für Offline-Hosts (siehe H3); verschwinden die Einträge toter Hosts aus der App? | P3, H3, S7 |
+| 3 | **Lebenszyklus über Daemon-Grenzen**: ~~Archivieren auf dem Sandbox-Host beobachten~~ **erledigt (2026-12-06):** Abgleich der Registry per SSH, Ergebnisse in P3. Offen: Sandbox entfernen, Host austragen; Routine-Check für Offline-Hosts (siehe H3); verschwinden die Einträge toter Hosts aus der App? | P3, H3, S7 |
 | 4 | ~~**Freigabe über den Plan**: `sbx env plan` ohne TTY aus dem Plugin, Anzeige im Modal, `create --force` danach; Fortschritt per Subscription~~ **Ersetzt (2026-12-02):** Freigabe im Terminal, Ergebnisse des Terminal-Spikes in P2, P5 und S7 | P5, S4 |
 | 5 | **Durchstich mit aktuellen Versionen**: Paseo 0.17.4 im Kit, sbx 0.54.1, `ssh -W` über `<name>.sbx`, Verhalten nach Neustart, Versionsabweichung | K1, S5, S6, H5 |
 | 6 | **Agenten-Umgebung**: Nutzungsanzeige, Sprachmodus, Übernahme von Einstellungen | X2, X5, H7 |
