@@ -16,6 +16,8 @@ import { dirname, join } from "node:path";
 export const GIT_TEST_ENV = {
   GIT_CONFIG_GLOBAL: devNull,
   GIT_CONFIG_NOSYSTEM: "1",
+  // Untranslated git messages, so tests can match them on any machine locale.
+  LC_ALL: "C",
   GIT_AUTHOR_NAME: "paseo-sbx test",
   GIT_AUTHOR_EMAIL: "test@example.invalid",
   GIT_COMMITTER_NAME: "paseo-sbx test",
