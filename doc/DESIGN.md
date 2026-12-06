@@ -245,9 +245,15 @@ Deshalb funktionieren Agenten, Terminals, Dateien und Git dort ohne Sonderlogik
    `sbx-sandbox: <name>`) über `hosts.add` aus dem SDK und wartet, bis er online
    ist.
 10. **Workspace auf dem Sandbox-Host anlegen.** Über diesen Host legt das Plugin
-    einen Workspace für das Repository in der Sandbox an. Der Klon liegt dort unter
-    demselben Pfad wie auf dem Mac. Die App zeigt den Workspace unter demselben
-    Projekt wie die übrigen Workspaces.
+    einen Workspace für das Repository in der Sandbox an
+    (`hosts.client(<id>).workspaces.create`, Quelle `directory`, Metadaten
+    `paseo-sbx: { role: "sandbox", sandbox: <name> }`). Der Klon liegt dort unter
+    demselben Pfad wie auf dem Mac. `sbx` übernimmt beim Klonen den echten
+    `origin`, deshalb zeigt die App den Workspace ohne weiteres Zutun unter
+    demselben Projekt wie die übrigen Workspaces, mit Host-Badge. Den Abschluss
+    melden Terminal, Benachrichtigung und Sidebar-Zeile. Ein Klick auf die Zeile
+    öffnet den Workspace; die Benachrichtigung kann das nicht, weil ihr `open`
+    keinen Host kennt (festgelegt 2026-12-06, M14).
 
 Ab diesem Punkt arbeitet man im SBX-Workspace wie in jedem anderen Workspace.
 
@@ -290,7 +296,9 @@ paseo-sbx-Plugin (Mac)
    ├─ 8. warten, bis der Paseo-Daemon in der Sandbox antwortet     Hintergrund,
    ├─ 9. Daemon per SSH als Paseo-Host hinterlegen ──► Ergebnis    Terminal und
    │                                                               Benachrichtigung
-   └─ 10. Workspace auf diesem Host anlegen ─────────► fertig
+   └─ 10. Workspace auf diesem Host anlegen ─────────► fertig, Klick
+   │                                                    in der Sidebar
+   │                                                    öffnet ihn
                  │
                  ▼
         Sandbox (Klon des Haupt-Checkouts)
@@ -457,11 +465,6 @@ Stand 2026-11-25 auf dem Entwicklungsrechner:
 
 - Braucht es neben dem Plugin auch ein Kit, und wie teilen sich beide die Arbeit?
   (Der [Wunschablauf](#technischer-ansatz-wunschablauf) spricht für ein Kit.)
-- Kann das Plugin nach dem Anlegen direkt in den neuen SBX-Workspace springen? Die
-  Action im Dialog hat keine eigene Navigation (Machbarkeitsprüfung P2). In ein
-  Terminal wechseln kann sie aber (`terminals.ref(...).focus()`, Spike
-  2026-12-02). Das wechselt in den Workspace des Terminals, wählt den Tab aber
-  nicht aus (P5). Am Ende des Ablaufs ist das Modal allerdings schon geschlossen.
 - Was passiert beim Archivieren mit Commits in der Sandbox, die weder gepusht noch
   über `sandbox-<name>` geholt wurden? `sbx rm` löscht sie nach einer Warnung.
   Geholte Branches bleiben unter `refs/sandboxes/<name>/*` im Host-Repo erhalten

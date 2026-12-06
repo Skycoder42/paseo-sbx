@@ -54,7 +54,7 @@ Alle Abnahmen nutzen dieselbe Umgebung, damit Ergebnisse vergleichbar bleiben.
 | M11.5 ✅ | Rückbau Plan im Modal | Plan-Anzeige und `create` im Modal (M11, erster Entwurf von M12) sind entfernt; nach „Weiter“ endet der Ablauf mit dem Auschecken. | P5, S4 |
 | M12 ✅ | Sandbox im Terminal erstellen | Nach „Weiter“ gibt die Nutzerin den Plan in einem Terminal-Tab frei; danach existiert eine Sandbox mit dem Ziel-Branch. | P2, P5, S4, S7 |
 | M13 ✅ | Host einbinden | Der Daemon der neuen Sandbox erscheint automatisch als Host in der App. | P6, H1 |
-| M14 | Workspace anlegen | Der SBX-Workspace erscheint unter dem richtigen Projekt und ist benutzbar. **Erster nutzbarer Stand.** | P2, H2 |
+| M14 ✅ | Workspace anlegen | Der SBX-Workspace erscheint unter dem richtigen Projekt und ist benutzbar. **Erster nutzbarer Stand.** | P2, H2 |
 | M14.5 ✅ | Status in der Sidebar | Eine Zeile unten in der Sidebar zeigt jederzeit, was das Plugin gerade tut, und führt per Klick zum passenden Ort. | – |
 | **Phase D – Lebenszyklus** ||||
 | M15 | Neustart | Nach einem Neustart von Mac oder Paseo ist der SBX-Workspace ohne Handgriff wieder nutzbar. | S6, H3 |
@@ -681,15 +681,13 @@ und Fehler erscheinen im Terminal und als Benachrichtigung (Design, Schritte
 
 **Nicht enthalten:** Workspace auf dem Host.
 
-### M14 – Workspace anlegen
+### M14 – Workspace anlegen ✅
 
 **Ziel:** Der Ablauf aus dem Design ist vollständig. Ein SBX-Workspace lässt sich
 anlegen und benutzen.
 
 **Inkrement:**
 
-- Das Plugin stellt `origin` im Klon auf die Remote-URL des Haupt-Checkouts um
-  (H2, S2). Die Klon-Quelle bleibt unter einem anderen Namen erhalten.
 - Es legt über `hosts.client(<id>).workspaces.create` einen Workspace für den Klon
   auf dem Sandbox-Host an und speichert die Zuordnung zur Sandbox in den
   Workspace-Metadaten (P7).
@@ -714,6 +712,21 @@ anlegen und benutzen.
    Workspace entstanden.
 5. Ein Commit in der Sandbox lässt sich auf dem Mac mit
    `git fetch sandbox-<name>` holen.
+
+**Ergebnis (2026-12-06):** Abnahme 1–5 bestanden (1–3 am 2026-12-03, 4 und 5
+am 2026-12-06).
+
+- `sbx` übernimmt beim Klonen den echten `origin` des Haupt-Checkouts. Der
+  Workspace erscheint ohne weiteres Zutun unter dem richtigen Projekt. Das
+  zunächst geplante Umstellen von `origin` (H2, S2) entfällt.
+- `hosts.client(<id>).workspaces.create` mit Quelle `directory` legt Projekt und
+  Workspace auf dem Sandbox-Host an. Die Markierung in den Workspace-Metadaten
+  ist `paseo-sbx: { role: "sandbox", sandbox: <name> }` (P7).
+- Der Abschluss steht im Terminal und in einer Benachrichtigung (M13).
+- Sprung in den neuen Workspace (P2): `open` einer Benachrichtigung kennt keinen
+  Host, die App zeigt dann „Workspace not available“. Die Benachrichtigung
+  springt deshalb nicht. Den Workspace öffnet seit M14.5 ein Klick auf die
+  Sidebar-Zeile.
 
 **Nicht enthalten:** Aufräumen beim Archivieren, VS Code, Setup-Befehle.
 
@@ -981,7 +994,7 @@ denselben Regeln geschnitten.
 | Weitere Editoren | E2, K3 | Aktion aus M19 für die in M19 als machbar festgehaltenen Editoren. |
 | Skripte mit dauerhaftem Port | T2, K4 | Ein Dev-Server-Skript in der Sandbox ist vom Mac aus über den Link in der App erreichbar. |
 | Reparatur bei Versionsabweichung | H5 | Aus der Meldung in M20 heraus startet ein Agent in einem lokalen Worktree, der die sbx-env anhebt. |
-| Sprung in den neuen Workspace | P2 | Nach dem Anlegen öffnet die App den SBX-Workspace direkt (falls in M14 ein Weg gefunden wurde; das Modal ist dann schon geschlossen). |
+| Automatischer Sprung in den neuen Workspace | P2 | Nach dem Anlegen öffnet die App den SBX-Workspace ohne Klick. Mit einem Klick auf die Sidebar-Zeile geht es seit M14.5; offen ist nur der automatische Sprung, z. B. über den Sprung-Screen aus M14.5, solange die Nutzerin noch im Workspace mit dem Terminal ist. |
 | Status übersteht Plugin-Neustart | M14.5 | Die Vorgänge der Sidebar-Zeile landen in einer Datei (Ansatz B) oder in Workspace-Metadaten (B′). Nach einem Plugin-Reload zeigt die Zeile einen unterbrochenen Vorgang als `failed` mit dem Weg zum Aufräumen. Ansätze: [Plan, Neustart und verlorener Zustand](plans/2026-12-04-status-in-der-sidebar.md#neustart-und-verlorener-zustand). |
 
 ---

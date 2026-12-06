@@ -75,7 +75,7 @@ zeigen (siehe [Spike-Kandidaten](#spike-kandidaten)).
 | P8 | Plugins aktiviert | geklärt | niedrig |
 | P9 | Stabilität der Plugin-API | geklärt | mittel |
 | H1 | Funktionsweise von SSH-Hosts in Paseo | geklärt | niedrig |
-| H2 | Projektzuordnung über Hosts hinweg | geklärt; `origin` in der Sandbox muss umgestellt werden (Spike 1) | mittel |
+| H2 | Projektzuordnung über Hosts hinweg | erledigt (`sbx` übernimmt den echten `origin`, M14) | niedrig |
 | H3 | Viele Hosts, Offline-Hosts, Aufräumen | teilweise, Spike nötig | mittel |
 | H4 | Paseo-Daemon headless in der Sandbox | geklärt | niedrig |
 | H5 | Versionsgleichheit App ↔ Sandbox-Daemon | teilweise, Spike nötig | mittel |
@@ -243,6 +243,18 @@ ins Modal. Verworfen; der Workspace bleibt sichtbar. Aufräumen: `paseo workspac
 ls --background` zeigt den versteckten Workspace, `paseo workspace archive <id>`
 archiviert ihn. Danach erscheint das (jetzt leere) Projekt von selbst wieder in
 der App.
+
+**Nachtrag (2026-12-03, Abnahme M14):** Den Workspace auf dem Sandbox-Host legt
+der Server-Teil mit `hosts.client(serverId).workspaces.create({ source: { kind:
+"directory", path }, metadata })` an. Der Daemon in der Sandbox legt das Projekt
+dabei selbst an; eine Projekt-ID vom Mac wäre dort nicht gültig. Die App zeigt
+den Workspace unter demselben Projekt wie die lokalen Workspaces, mit Host-Badge
+(H2). Zum Sprung: `open: { type: "workspace", workspaceId }` einer
+Benachrichtigung kennt keinen Host. Die App sucht den Workspace auf dem Mac und
+zeigt „Workspace not available“. Das Plugin schickt deshalb keine `open`-Angabe
+mit. Einen Workspace auf einem anderen Host öffnet nur
+`navigation.openWorkspace({ workspaceId, serverId })` im Client; wie die
+Sidebar-Zeile daran kommt, steht im folgenden Nachtrag.
 
 **Nachtrag (2026-12-06, M14.5):** Navigation aus der Sidebar, im Spike und in
 der Abnahme von M14.5 geprüft (Paseo 0.18.2):
@@ -527,6 +539,11 @@ metadata })` aus dem Server-Teil legt den Workspace mit der Markierung
 übernimmt sie. `workspaces.list` liefert sie wieder, die Vorprüfung erkennt daran
 den Workspace des Plugins. `workspaces.ref(id).setTitle(...)` benennt ihn um.
 
+**Nachtrag (2026-12-03, Abnahme M14):** Der Workspace auf dem Sandbox-Host trägt
+die Markierung `{ "paseo-sbx": { "role": "sandbox", "sandbox": "<name>" } }`.
+`hosts.client(serverId).workspaces.create` übernimmt sie auf dem Daemon in der
+Sandbox genauso.
+
 **Bewertung:** geklärt
 
 **Blocker-Potenzial:** niedrig
@@ -610,10 +627,17 @@ landet der Workspace in der App vermutlich unter einem eigenen Projekt. Eine
 Lösungsidee steht in S2 (`origin` nach dem Anlegen umstellen). Das ist **nur eine
 Idee** und muss vor der Umsetzung genau geprüft werden.
 
-**Bewertung:** geklärt. `origin` in der Sandbox muss umgestellt werden. Wie es
-konkret aussieht, zeigt sich im Spike zu P2.
+**Nachtrag (2026-12-03, Abnahme M14):** Die Annahme aus Spike 1 hält nicht. Mit
+dem Test-Repo der Meilensteine (`origin` auf einer echten GitHub-URL) zeigt
+`origin` im Klon auf dieselbe URL wie auf dem Mac. `sbx` übernimmt den echten
+`origin` also beim Klonen. Der Workspace auf dem Sandbox-Host erscheint unter
+demselben Projekt wie die lokalen Workspaces, mit Host-Badge. Ein Umstellen von
+`origin` ist nicht nötig. Der Spike lief mit einem lokalen `origin`; ob das die
+abweichende Beobachtung erklärt, ist nicht geprüft.
 
-**Blocker-Potenzial:** mittel
+**Bewertung:** erledigt. Die Bedingung ist ohne Zutun des Plugins erfüllt.
+
+**Blocker-Potenzial:** niedrig
 
 ### H3 – Viele Hosts, Offline-Hosts, Aufräumen
 
@@ -959,6 +983,10 @@ Umsetzung genau geprüft werden:
   `refs/sandboxes/<name>/*` danach gezielt aufräumen oder bewusst als Sicherung
   behalten.
 
+**Nachtrag (2026-12-03, Abnahme M14):** Die erste Idee entfällt. `sbx` übernimmt
+beim Klonen den echten `origin` des Haupt-Checkouts, siehe H2. Der Rückweg über
+`git fetch sandbox-<name>` ist in der Abnahme von M14 bestätigt.
+
 **Bewertung:** **erledigt**. Ausweg a ist durch Spike 1 bestätigt.
 
 **Blocker-Potenzial:** niedrig
@@ -1150,6 +1178,8 @@ Ohne Secret bleibt nur der Rückweg über `sandbox-<name>`.
 **Nachtrag (Spike 1, 2026-11-26):** Im Klon zeigt `origin` auf die Klon-Quelle
 `/run/sandbox/source`, nicht auf das echte Remote. Für Push und Pull gegen das
 echte Remote muss `origin` zuerst umgestellt werden (siehe S2 und H2).
+**Korrigiert (2026-12-03, Abnahme M14):** Nicht nötig, `sbx` übernimmt den echten
+`origin` beim Klonen (H2).
 
 **Bewertung:** geklärt (Voraussetzung: konfiguriertes Secret)
 
@@ -1379,7 +1409,7 @@ Planung der Spikes erfolgt gemeinsam.
 | Priorität | Spike | Klärt |
 |---|---|---|
 | 1 | ~~**Klon-Strategie**: Trägt Ausweg a aus S2 (Branch im Haupt-Checkout auschecken, mit `--clone` erstellen, Branch zurücksetzen) mit sbx v0.54.1, inklusive Rückweg der Commits über `sandbox-<name>`?~~ **Erledigt (2026-11-26):** Ausweg a trägt, Ergebnisse in S2 | S2, H2 |
-| 2 | **Workspace auf dem Sandbox-Host per Plugin anlegen**: Action im Dialog, `hosts.add` und `hosts.client(id).workspaces.create` aus dem Plugin; Darstellung in der App (Gruppierung, Host-Badge); gibt es einen Weg, direkt in den neuen Workspace zu springen? | P2, P6, H2 |
+| 2 | ~~**Workspace auf dem Sandbox-Host per Plugin anlegen**: Action im Dialog, `hosts.add` und `hosts.client(id).workspaces.create` aus dem Plugin; Darstellung in der App (Gruppierung, Host-Badge); gibt es einen Weg, direkt in den neuen Workspace zu springen?~~ **Erledigt (2026-12-06):** in M13, M14 und M14.5 umgesetzt, Ergebnisse in P2, P6, P7 und H2 | P2, P6, H2 |
 | 3 | **Lebenszyklus über Daemon-Grenzen**: Archivieren auf dem Sandbox-Host beobachten (Kandidat: Plugin auf beiden Daemons, Abgleich per SSH, siehe P3), Sandbox entfernen, Host austragen; Routine-Check für Offline-Hosts (siehe H3); verschwinden die Einträge toter Hosts aus der App? | P3, H3, S7 |
 | 4 | ~~**Freigabe über den Plan**: `sbx env plan` ohne TTY aus dem Plugin, Anzeige im Modal, `create --force` danach; Fortschritt per Subscription~~ **Ersetzt (2026-12-02):** Freigabe im Terminal, Ergebnisse des Terminal-Spikes in P2, P5 und S7 | P5, S4 |
 | 5 | **Durchstich mit aktuellen Versionen**: Paseo 0.17.4 im Kit, sbx 0.54.1, `ssh -W` über `<name>.sbx`, Verhalten nach Neustart, Versionsabweichung | K1, S5, S6, H5 |
