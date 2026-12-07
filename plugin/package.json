@@ -40,7 +40,7 @@
     "@types/node": "^24.0.0",
     "@types/react": "~19.3.0",
     "@vitest/coverage-v8": "^5.0.0",
-    "oxfmt": "^0.80.0",
+    "oxfmt": "^0.81.0",
     "oxlint": "^1.95.0",
     "react": "19.3.1",
     "react-native": "0.81.5",
