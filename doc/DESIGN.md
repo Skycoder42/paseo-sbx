@@ -402,6 +402,7 @@ die Anbindung der Sandbox an Paseo an grundsätzlicher Stelle nicht stimmt.
 | G3 | Branches | Branch anzeigen, wechseln (inkl. Stash), Basis-Branch ändern. | Pflicht |
 | G4 | Commit, Pull, Push | Änderungen committen, pullen und pushen; Commit-Historie ansehen. | Optional: Push und Pull funktionieren, wenn die sbx-env ein Secret für das Git-Remote konfiguriert. |
 | G5 | Pull Requests | PR/MR-Status und Checks sehen, mergen, lokal mergen, Basis-Branch einmergen. | Nicht-Ziel |
+| G6 | Änderungen zurückspielen | Per Button die Änderungen aus einer Sandbox auf den Branch des Workspaces bringen, wahlweise mit unveränderten oder neu signierten Commits. Eigenes Feature des Plugins, kein Paseo-Feature. | Pflicht. Details in den [offenen Fragen](#offene-fragen). |
 
 ### Dateien und Editor
 
@@ -469,3 +470,27 @@ Stand 2026-11-25 auf dem Entwicklungsrechner:
   über `sandbox-<name>` geholt wurden? `sbx rm` löscht sie nach einer Warnung.
   Geholte Branches bleiben unter `refs/sandboxes/<name>/*` im Host-Repo erhalten
   (Machbarkeitsprüfung S2, Spike 1).
+- Was genau tut der Button „Änderungen zurückspielen“ (G6)? Fest steht nur:
+  - Er sitzt oben rechts neben „Pull“, dort, wo auch „Merge locally“ und
+    ähnliche Aktionen erscheinen.
+  - Er erscheint im SBX-Workspace selbst und in allen Workspaces auf dem Host
+    (lokal und Worktree), sobald es mindestens eine Sandbox gibt.
+  - Er bringt „die Änderungen aus der Sandbox auf den Branch des Workspaces“.
+  - Es gibt mindestens zwei Modi: Commits unverändert übernehmen, oder Commits
+    dabei neu signieren.
+
+  Offen und vor der Umsetzung auszuarbeiten, unter anderem:
+  - Welcher Branch ist das Ziel? Im SBX-Workspace vermutlich der gleichnamige
+    Branch auf dem Host, in einem Host-Workspace dessen ausgecheckter Branch.
+  - Wie wird im Host-Workspace die Sandbox gewählt, wenn es mehrere gibt?
+  - Was heißt „übernehmen“: nur Fast-Forward, Merge, Rebase oder Cherry-Pick?
+    Was passiert bei Divergenz oder Konflikten?
+  - Wie wird neu signiert (z. B. `git rebase --exec 'git commit --amend
+    --no-edit -S'` oder `git cherry-pick -S`), und mit welchem Schlüssel?
+    Ändern sich dabei Autor oder Committer?
+  - Umgang mit uncommitteten Änderungen auf dem Host und in der Sandbox, mit
+    einem Ziel-Branch, der in einem anderen Worktree ausgecheckt ist, und mit
+    einer gestoppten Sandbox (kein Remote `sandbox-<name>`, siehe
+    Machbarkeitsprüfung S2).
+  - Muss die Sandbox danach auf den neuen Stand gebracht werden, wenn die
+    Commits neu signiert wurden und sich ihre Hashes ändern?

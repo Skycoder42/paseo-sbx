@@ -3,7 +3,7 @@
 > Schneidet die Umsetzung von [DESIGN.md](DESIGN.md) in kleine, prüfbare Schritte.
 > Grundlage sind die Ergebnisse der [Machbarkeitsprüfung](FEASIBILITY.md).
 
-Stand: 2026-12-06
+Stand: 2026-12-18
 
 ## Regeln für jeden Meilenstein
 
@@ -66,6 +66,7 @@ Alle Abnahmen nutzen dieselbe Umgebung, damit Ergebnisse vergleichbar bleiben.
 | M20 | Versionsabgleich | Passt die Paseo-Version des Kits nicht, bricht das Anlegen mit klarer Meldung ab. | H5 |
 | M21 | Workspace-Setup | Setup-Befehle laufen nach dem Anlegen in der Sandbox. | W4 |
 | M22 | Einstellungen übernehmen | Festgelegte Paseo-Einstellungen gelten auch im SBX-Workspace. | H7 |
+| M22.5 | Änderungen zurückspielen | Ein Button neben „Pull“ bringt die Commits einer Sandbox auf den Branch des Workspaces, unverändert oder neu signiert. | G6 |
 | M23 | Abnahme der Pflicht-Features | Alle Pflicht-Features aus dem Design sind geprüft; Lücken sind als neue Meilensteine erfasst. | X2, X5 |
 
 Nach **M3** gibt es ein gepflegtes, veröffentlichtes Kit, das sich von Hand nutzen
@@ -982,6 +983,42 @@ Beginn entschieden und hier ergänzt.
    in einem neu angelegten SBX-Workspace zur Auswahl.
 2. Eine Einstellung, die nicht auf der Liste steht, wird nicht übertragen.
 3. Bestehende SBX-Workspaces bleiben unverändert (dokumentiertes Verhalten).
+
+### M22.5 – Änderungen zurückspielen
+
+**Ziel:** G6 (Pflicht): Die Änderungen aus einer Sandbox lassen sich per Button
+auf den Branch des Workspaces bringen, ohne Git-Befehle von Hand.
+
+**Vorab auszuarbeiten:** Was der Button genau tut, ist bewusst offen. Vor der
+Umsetzung wird das Verhalten festgelegt (Fragenliste in den
+[offenen Fragen des Designs](DESIGN.md#offene-fragen)) und dieser Meilenstein
+danach mit konkreter Abnahme neu geschnitten.
+
+**Inkrement (Rahmen):**
+
+- Ein Button oben rechts neben „Pull“, dort, wo auch „Merge locally“ und
+  ähnliche Aktionen erscheinen.
+- Er erscheint im SBX-Workspace selbst und in allen Workspaces auf dem Host
+  (lokal und Worktree), sobald es mindestens eine Sandbox gibt. Sonst erscheint
+  er nicht.
+- Er holt die Commits über `sandbox-<name>` (S2) und bringt sie auf den Branch
+  des Workspaces.
+- Mindestens zwei Modi:
+  1. **Übernehmen:** Die Commits kommen unverändert, mit denselben Hashes.
+  2. **Neu signieren:** Die Commits werden beim Übernehmen mit dem Schlüssel des
+     Hosts neu signiert.
+
+**Abnahme (vorläufig):**
+
+1. Ohne Sandbox erscheint der Button in keinem Workspace.
+2. Mit mindestens einer Sandbox erscheint er im SBX-Workspace und in den
+   Host-Workspaces.
+3. Commit in der Sandbox, Modus „Übernehmen“ → derselbe Commit (gleicher Hash)
+   liegt auf dem Ziel-Branch.
+4. Commit in der Sandbox, Modus „Neu signieren“ → der Commit liegt mit gültiger
+   Signatur des Host-Schlüssels auf dem Ziel-Branch (`git log --show-signature`).
+5. Abbruchfälle (z. B. gestoppte Sandbox, uncommittete Änderungen, Konflikt)
+   brechen mit klarer Meldung ab und verändern nichts.
 
 ### M23 – Abnahme der Pflicht-Features
 
