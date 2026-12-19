@@ -60,7 +60,8 @@ tut sonst nichts.
 | Zuordnung in der Registry | Einträge mit `metadata["paseo-sbx"].role == "sandbox"` und `.sandbox == <name>`. Mindestens einer mit `archivedAt == null` → `active`. Alle mit `archivedAt` → `archived`. Keiner → `state-lost`. |
 | Sandbox im Aufbau | Hat der Vorgangs-Speicher (M14.5) für die Sandbox einen Vorgang in `checkout`, `create` oder `connect`, gilt `creating`, ohne Abfrage. Zwischen „Host eingetragen“ und „Workspace angelegt“ stünde sonst kurz `state-lost` im Log. Nach einem Plugin-Neustart ist der Speicher leer (Ansatz A aus M14.5); eine dabei unterbrochene Sandbox erscheint dann als `state-lost`. Für M16 hingenommen, M17 darf `state-lost` nie zerstören. |
 | Intervall | Erster Durchlauf, sobald die erste Subscription angemeldet ist, danach 60 s **nach dem Ende** des vorigen. Durchläufe überlappen nie. |
-| Parallelität | Die SSH-Abfragen eines Durchlaufs laufen parallel (`Promise.all`). Bei wenigen Sandboxes unkritisch, M16 braucht keine Begrenzung. |
+| Parallelität | Die SSH-Abfragen eines Durchlaufs laufen nacheinander, nach einem Abbruch startet keine weitere. Nachtrag 2026-12-19: Parallele sbx-Prozesse warten auf dieselbe Docker-Anmeldung (`another sbx process is refreshing the Docker sign-in`), ein Durchlauf startet deshalb höchstens einen sbx-Proxy zur Zeit. |
+| Host nicht online | Nachtrag 2026-12-19: Meldet Paseo den Host nicht als `online`, fragt der Abgleich die Sandbox nicht ab (Zeile 4a). Beim Wiederverbinden würde SSH nur mit Paseo um denselben sbx-Proxy konkurrieren und ohnehin scheitern. Archivieren lässt den Host online, die Erkennung wartet höchstens, bis Paseo wieder verbunden ist. Ein Daemon mit verlorenem Zustand, mit dem Paseo nicht verbindet, erscheint dadurch als `unreachable` statt `state-lost`. |
 | Protokoll | `console.log` mit Präfix `paseo-sbx: archive-watch`. Je Sandbox nur, wenn sich der Zustand gegenüber dem vorigen Durchlauf ändert, beim ersten Durchlauf also jede. Ein Durchlauf ohne Hosts schreibt nichts. Fehler der Host-Liste und von `sbx ls` werden ebenfalls nur bei Änderung protokolliert. Sichtbar mit `npm run dev:logs`. |
 | Gedächtnis | Nur im Prozess. Bleibt erhalten, wenn die letzte Subscription geht und später wieder eine kommt (kein erneutes Log beim Wiederverbinden). Nach einem Plugin-Neustart protokolliert der erste Durchlauf alle Zustände neu, auch ein schon bekanntes `archived`. Für M16 genügt das, M17 handelt dann jedes Mal neu. |
 | Plugin-Stopp | `createArchiveWatch` nimmt das `stopped.signal` aus `contribute()`. Ein laufender Durchlauf endet, danach wird nichts mehr protokolliert, auch wenn noch Subscriptions angemeldet sind. Dasselbe gilt, wenn die letzte Subscription geht. |
@@ -76,6 +77,7 @@ Reihenfolge der Prüfung, die erste passende Zeile gilt:
 | 2 | `sbx ls --json` schlägt fehl oder liefert kein JSON-Array | `unreachable` | `sbx ls failed with exit code <n>: <erste Zeile stderr>` bzw. `sbx ls returned no JSON array` (Texte von `describeFailure`) |
 | 3 | Sandbox fehlt in `sbx ls` | `gone` | – |
 | 4 | `status` ≠ `running` | `stopped` | `<status>` |
+| 4a | Paseo-Status des Hosts ≠ `online` | `unreachable` | `host <status>` |
 | 5 | SSH endet mit Exit ≠ 0 und ≠ 3, Timeout oder Startfehler | `unreachable` | `ssh failed with exit code <n>: <erste Zeile stderr>`, `ssh did not answer within 10 s` (Texte von `describeFailure`) |
 | 6 | Exit 3 (Registry fehlt) | `state-lost` | `no workspace registry` |
 | 7 | Registry kein JSON-Array | `unreachable` | `workspace registry not readable` |
@@ -90,8 +92,9 @@ der Registry landet in 7, 9 oder 10.
 
 ## Review Focus
 
-1. **Kein Wecken:** Für `stopped`, `gone`, `creating` und bei fehlschlagendem
-   `sbx ls` wird kein `ssh` aufgerufen. Getestet in Task 4.
+1. **Kein Wecken:** Für `stopped`, `gone`, `creating`, bei fehlschlagendem
+   `sbx ls` und bei einem Host, der nicht `online` ist, wird kein `ssh`
+   aufgerufen. Getestet in Task 4.
 2. **Kein falsches `archived`:** Jede Zeile 1–10 der Tabelle hat einen Test, der
    zeigt, dass sie nicht `archived` ergibt. Getestet in Task 2.
 3. **Zwei Workspaces für dieselbe Sandbox** (z. B. einer archiviert, einer
@@ -181,8 +184,8 @@ weiter, nachdem der RPC geantwortet hat.
   erste Zeile `server-id <id>` bzw. `server-id ` (leer → `null`), Rest Registry.
 - [x] Entscheidung nach der [Entscheidungstabelle](#entscheidungstabelle), in
   zwei Teilen, damit die Schleife nur bei Bedarf fragt:
-  - `classifyLocal({ sandboxName, creating, list }): SandboxState | null`,
-    Zeilen 1–4; `null` heißt „läuft, abfragen“.
+  - `classifyLocal({ host, creating, list }): SandboxState | null`,
+    Zeilen 1–4a (4a seit 2026-12-19); `null` heißt „läuft, abfragen“.
   - `classifyRemote(host, remote): SandboxState`, Zeilen 5–11.
   - `classify({ host, creating, list, remote })` verbindet beide (für die Tests
     der ganzen Tabelle).
@@ -243,15 +246,17 @@ Alle drei Funktionen werfen nie. `listSandboxes` und `readSandbox` nehmen
 
 **Dateien:** `server/archive-watch.ts`, `server/__tests__/archive-watch.test.ts`
 
-- [ ] `reconcile(deps): Promise<Map<string, SandboxState> | { failed: string }>`:
+- [x] `reconcile(deps, hosts, signal?): Promise<Map<string, SandboxState> | { failed: string }>`:
   1. `listSandboxHosts`. Fehlschlag → `{ failed }`. Keine Hosts → leere Map, kein
      `sbx ls`.
   2. `listSandboxes` einmal.
   3. Je Host: `creating` aus `deps.busySandboxes()`. Nur wenn `classifyLocal`
-     `null` liefert (Sandbox läuft, kein Vorgang, `sbx ls` ok),
-     `readSandbox` aufrufen. Alle Abfragen parallel.
-- [ ] `createArchiveWatch(deps, stopped, { intervalMs = 60_000 })` →
-  `{ attach(hosts: HostList, signal: AbortSignal): void }`. `attach` meldet einen
+     `null` liefert (Sandbox läuft, kein Vorgang, `sbx ls` ok, Host `online`),
+     `readSandbox` aufrufen. Die Abfragen laufen nacheinander; nach `signal`
+     startet keine weitere (Nachtrag 2026-12-19, vorher parallel).
+- [x] `createArchiveWatch(deps, stopped, { intervalMs = 60_000 })` →
+  `{ attach(hosts: HostList, signal: AbortSignal): void; idle(): Promise<void> }`.
+  `idle()` endet, sobald kein Lauf mehr aktiv ist (für Tests). `attach` meldet einen
   Client an, bis sein `signal` abbricht. Die erste Anmeldung startet die
   Schleife, die letzte Abmeldung oder `stopped` beendet sie (eigener
   `AbortController` je Lauf). Jeder Durchlauf nimmt die zuletzt angemeldete,
@@ -260,7 +265,9 @@ Alle drei Funktionen werfen nie. `listSandboxes` und `readSandbox` nehmen
   `report`: vergleicht mit dem vorigen Ergebnis (Zustand und Detail) und ruft
   `deps.log` nur für Änderungen auf. Verschwundene Hosts werden aus dem
   Gedächtnis gestrichen, ohne Log. Ein werfendes `reconcile` wird protokolliert,
-  die Schleife läuft weiter. Nach `signal.aborted` kein Log mehr.
+  die Schleife läuft weiter. Ein fehlgeschlagener Durchlauf (Zeile 1a oder Wurf) schreibt
+  `run failed: <reason>`, nur bei Änderung, und lässt das Gedächtnis der Sandboxes unberührt.
+  Ein neuer Lauf wartet das Ende eines abgebrochenen ab, damit Durchläufe nie überlappen. Nach `signal.aborted` kein Log mehr.
   ```ts
   /** The subset of `context.paseo.hosts` used here. */
   export interface HostList {
@@ -276,7 +283,7 @@ Alle drei Funktionen werfen nie. `listSandboxes` und `readSandbox` nehmen
     sleep(ms: number, signal: AbortSignal): Promise<void>;
   }
   ```
-- [ ] Tests mit Fake-Deps:
+- [x] Tests mit Fake-Deps:
   - kein `readSandbox` für `stopped`, `gone`, `creating` und bei fehlschlagendem
     `sbx ls`,
   - kein `sbx ls` ohne Hosts,
@@ -291,13 +298,13 @@ Alle drei Funktionen werfen nie. `listSandboxes` und `readSandbox` nehmen
     → neuer Lauf, gleicher Zustand wird nicht erneut protokolliert,
   - `stopped` bricht ab, obwohl noch angemeldet; späteres `attach` startet
     nichts.
-- [ ] `npm run check`
+- [x] `npm run check`
 
 ### Task 5: Einbinden
 
 **Dateien:** `index.server.ts`, `server/operations.ts` (falls nötig)
 
-- [ ] In `contribute()` nach dem Anlegen von `operations`:
+- [x] In `contribute()` nach dem Anlegen von `operations`:
   ```ts
   const archiveWatch = createArchiveWatch(
     {
@@ -317,8 +324,9 @@ Alle drei Funktionen werfen nie. `listSandboxes` und `readSandbox` nehmen
   `create`, `connect` mit `sandboxName`), getestet in
   `operations.test.ts`. `sleep` steht heute lokal in `server/start.ts:156`
   (`delay` aus `node:timers/promises`); dieselbe Zeile in `index.server.ts` nutzen
-  oder exportieren.
-- [ ] `npm run check`
+  oder exportieren. Umgesetzt: `sleep` aus `server/start.ts` exportiert,
+  `busySandboxes` in `server/operations.ts`.
+- [x] `npm run check`
 - [ ] Nutzer: `npm run dev:reload`, `npm run dev:logs` → sobald die App
   verbunden ist, eine Zeile je SBX-Workspace mit `active`.
 

@@ -812,7 +812,7 @@ Plugins ist nicht nötig, das Plugin bleibt für diesen Meilenstein unverändert
 
 **Nicht enthalten:** Versionsprüfung des Daemons nach dem Neustart.
 
-### M16 – Archivieren erkennen
+### M16 – Archivieren erkennen ✅
 
 **Ziel:** Das Plugin auf dem Mac erfährt zuverlässig, dass ein SBX-Workspace
 archiviert wurde. Es zerstört noch nichts.
@@ -851,6 +851,21 @@ per SSH. Nur die Registry unterscheidet „archiviert“ von „gelöscht“ und
 „Zustand verloren“. Der Spike hat sie mit zwei SBX-Workspaces bestätigt,
 einschließlich Archivieren bei gestopptem Mac-Daemon und fehlender Registry.
 Umsetzung: [Plan](plans/2026-12-06-archivieren-erkennen.md).
+
+**Ergebnis (2026-12-19):** Abnahme 1–5 bestanden. Der Abgleich hängt an der
+Subscription der Seitenleiste und läuft alle 60 s. Ein Archivieren in der App
+stand nach rund 10 s im Log, ein Archivieren bei gestopptem Mac-Daemon im ersten
+Durchlauf nach dem Start. Eine neue Sandbox stand im Log als `creating`, danach
+`active`, nie `state-lost`. Beobachtungen:
+
+- Paseo lässt beim Archivieren Host und Sandbox stehen, `sbx ls` zeigt die
+  Sandbox weiter als `running`. Das Entfernen bleibt M17.
+- Nach dem Start von Mac-Daemon und App hat das Plugin alle Sandboxes nach 7 s
+  per SSH erreicht, Paseo hat die Hosts erst nach über einer Minute wieder
+  verbunden. Die Verzögerung liegt beim Wiederverbinden in Paseo, nicht beim
+  Start der Sandboxes.
+- Einzelne Durchläufe melden kurz `unreachable` (SSH antwortet nicht in 10 s),
+  der nächste wieder den alten Zustand. M17 darf auf `unreachable` nicht handeln.
 
 **Nicht enthalten:** Entfernen der Sandbox.
 

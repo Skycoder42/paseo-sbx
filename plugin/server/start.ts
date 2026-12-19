@@ -153,7 +153,8 @@ export async function runStart(
   }
 }
 
-const sleep = (ms: number, signal: AbortSignal) => delay(ms, undefined, { signal });
+/** Waits `ms`; rejects when `signal` aborts. */
+export const sleep = (ms: number, signal: AbortSignal) => delay(ms, undefined, { signal });
 const now = () => Date.now();
 const log = (message: string) => console.log(`paseo-sbx: ${message}`);
 

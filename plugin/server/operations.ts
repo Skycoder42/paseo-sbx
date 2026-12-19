@@ -25,6 +25,17 @@ export interface OperationStore {
   watch(listener: OperationsListener): () => void;
 }
 
+/** The sandboxes whose start is still in `checkout`, `create` or `connect`. */
+export function busySandboxes(operations: readonly Operation[]): Set<string> {
+  const names = new Set<string>();
+  for (const operation of operations) {
+    if (!isFinished(operation) && operation.sandboxName !== null) {
+      names.add(operation.sandboxName);
+    }
+  }
+  return names;
+}
+
 function isFinished(operation: Operation): boolean {
   return operation.phase === "ready" || operation.phase === "failed";
 }

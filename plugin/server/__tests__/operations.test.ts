@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Operation } from "../../shared/operations";
-import { createOperationStore, type OperationsListener } from "../operations";
+import { busySandboxes, createOperationStore, type OperationsListener } from "../operations";
 
 const TERMINAL = { workspaceId: "wks_mac", terminalId: "term-1" };
 const WORKSPACE = { workspaceId: "wks_sbx", serverId: "srv_sbx" };
@@ -171,5 +171,41 @@ describe("createOperationStore", () => {
     const b = operations.begin({ branch: null });
     expect(a).toMatch(/^[0-9a-f-]{36}$/);
     expect(b).not.toBe(a);
+  });
+});
+
+describe("busySandboxes", () => {
+  function operation(
+    phase: Operation["phase"],
+    sandboxName: string | null,
+    id = sandboxName ?? phase,
+  ): Operation {
+    return {
+      id,
+      seq: 1,
+      finishedSeq: phase === "ready" || phase === "failed" ? 1 : null,
+      phase,
+      branch: null,
+      sandboxName,
+      terminal: null,
+      workspace: null,
+      message: null,
+    };
+  }
+
+  it("names the sandboxes of running operations only", () => {
+    expect(
+      busySandboxes([
+        operation("checkout", null),
+        operation("create", "sbx-create"),
+        operation("connect", "sbx-connect"),
+        operation("ready", "sbx-ready"),
+        operation("failed", "sbx-failed"),
+      ]),
+    ).toEqual(new Set(["sbx-create", "sbx-connect"]));
+  });
+
+  it("is empty without operations", () => {
+    expect(busySandboxes([])).toEqual(new Set());
   });
 });

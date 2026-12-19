@@ -23,11 +23,14 @@ export type SandboxState =
 export interface SandboxHost {
   sandboxName: string;
   serverId: string | null;
+  /** Paseo's connection status of the host (`online`, `connecting`, …); `unknown` if missing. */
+  hostStatus: string;
 }
 
 /** The fields of a `paseo.hosts.list()` entry read here. */
 export interface HostEntry {
   serverId?: string | null;
+  status?: string | null;
   metadata?: Readonly<Record<string, string>> | null;
 }
 
@@ -47,6 +50,7 @@ export type RemoteRead =
 
 const WORKSPACE_METADATA_KEY = "paseo-sbx";
 const SERVER_ID_PREFIX = "server-id";
+const ONLINE = "online";
 
 /**
  * The hosts marked as sandbox hosts, one per sandbox name. Of several hosts for the same name
@@ -62,7 +66,7 @@ export function selectSandboxHosts(entries: readonly HostEntry[]): SandboxHost[]
     const serverId = nonEmpty(entry.serverId);
     const known = byName.get(sandboxName);
     if (known === undefined || (known.serverId === null && serverId !== null)) {
-      byName.set(sandboxName, { sandboxName, serverId });
+      byName.set(sandboxName, { sandboxName, serverId, hostStatus: entry.status || "unknown" });
     }
   }
   return [...byName.values()];
@@ -98,11 +102,13 @@ export function parseRemoteOutput(stdout: string): { serverId: string | null; re
 }
 
 /**
- * Rows 1–4 of the decision table: the state without asking the sandbox, or `null` when the
- * sandbox runs and must be asked. Never asks for a stopped sandbox, since SSH would wake it.
+ * Rows 1–4a of the decision table: the state without asking the sandbox, or `null` when the
+ * sandbox runs and must be asked. Never asks for a stopped sandbox, since SSH would wake it, nor
+ * for one whose host Paseo cannot reach right now, since SSH would only compete with Paseo's
+ * reconnect for the same sbx proxy.
  */
 export function classifyLocal(input: {
-  sandboxName: string;
+  host: SandboxHost;
   creating: boolean;
   list: SandboxList;
 }): SandboxState | null {
@@ -112,12 +118,15 @@ export function classifyLocal(input: {
   if (!input.list.ok) {
     return { kind: "unreachable", reason: input.list.reason };
   }
-  const status = input.list.status.get(input.sandboxName);
+  const status = input.list.status.get(input.host.sandboxName);
   if (status === undefined) {
     return { kind: "gone" };
   }
   if (status !== "running") {
     return { kind: "stopped", status };
+  }
+  if (input.host.hostStatus !== ONLINE) {
+    return { kind: "unreachable", reason: `host ${input.host.hostStatus}` };
   }
   return null;
 }
@@ -155,7 +164,7 @@ export function classifyRemote(host: SandboxHost, remote: RemoteRead): SandboxSt
   return { kind: "archived", workspaceId: archived.workspaceId, archivedAt: archived.archivedAt };
 }
 
-/** The whole decision table; `remote` is only read when rows 1–4 do not decide. */
+/** The whole decision table; `remote` is only read when rows 1–4a do not decide. */
 export function classify(input: {
   host: SandboxHost;
   creating: boolean;
@@ -163,11 +172,8 @@ export function classify(input: {
   remote: RemoteRead;
 }): SandboxState {
   return (
-    classifyLocal({
-      sandboxName: input.host.sandboxName,
-      creating: input.creating,
-      list: input.list,
-    }) ?? classifyRemote(input.host, input.remote)
+    classifyLocal({ host: input.host, creating: input.creating, list: input.list }) ??
+    classifyRemote(input.host, input.remote)
   );
 }
 
@@ -227,4 +233,187 @@ function nonEmpty(value: string | null | undefined): string | null {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+const INTERVAL_MS = 60_000;
+
+/** What the watch needs from the outside; the queries never throw (see `archive-probe.ts`). */
+export interface ArchiveWatchDeps {
+  listSandboxHosts(
+    hosts: HostList,
+  ): Promise<{ ok: true; hosts: SandboxHost[] } | { ok: false; reason: string }>;
+  listSandboxes(): Promise<SandboxList>;
+  readSandbox(name: string): Promise<RemoteRead>;
+  /** Sandbox names with an operation in checkout, create or connect. */
+  busySandboxes(): Set<string>;
+  log(message: string): void;
+  /** Waits `ms`; rejects when `signal` aborts. */
+  sleep(ms: number, signal: AbortSignal): Promise<void>;
+}
+
+/** The result of one pass: the state per sandbox name, or why the pass failed as a whole. */
+export type ReconcileResult = Map<string, SandboxState> | { failed: string };
+
+/**
+ * One pass over all sandbox hosts. Runs `sbx ls` once and asks over SSH only the sandboxes that
+ * run, have no operation in progress and an online host. The SSH queries run one after the other,
+ * so a pass adds at most one sbx proxy at a time; after `signal` aborts no further one starts.
+ * Without hosts it runs nothing.
+ */
+export async function reconcile(
+  deps: ArchiveWatchDeps,
+  hosts: HostList,
+  signal?: AbortSignal,
+): Promise<ReconcileResult> {
+  const listed = await deps.listSandboxHosts(hosts);
+  if (!listed.ok) {
+    return { failed: listed.reason };
+  }
+  if (listed.hosts.length === 0) {
+    return new Map();
+  }
+  const list = await deps.listSandboxes();
+  const busy = deps.busySandboxes();
+  const states = new Map<string, SandboxState>();
+  for (const host of listed.hosts) {
+    const local = classifyLocal({ host, creating: busy.has(host.sandboxName), list });
+    if (local !== null) {
+      states.set(host.sandboxName, local);
+      continue;
+    }
+    if (signal?.aborted === true) {
+      break;
+    }
+    // One query at a time, to spread the load on the sbx proxy.
+    // oxlint-disable-next-line no-await-in-loop
+    states.set(host.sandboxName, classifyRemote(host, await deps.readSandbox(host.sandboxName)));
+  }
+  return states;
+}
+
+export interface ArchiveWatch {
+  /**
+   * Registers a client until its `signal` aborts. The first one starts the loop, the last one to
+   * leave ends it. Each pass uses the `hosts` of the most recently attached client still open.
+   */
+  attach(hosts: HostList, signal: AbortSignal): void;
+  /** Resolves once the current loop, if any, has ended. */
+  idle(): Promise<void>;
+}
+
+/**
+ * Watches the sandbox hosts while at least one client is attached: a pass right away, then one
+ * `intervalMs` after the end of the previous, never overlapping. Logs a sandbox only when its
+ * state changed since the last pass. The memory outlives a loop, so a client that reconnects
+ * does not repeat known states. After `stopped` aborts nothing runs or logs anymore.
+ */
+export function createArchiveWatch(
+  deps: ArchiveWatchDeps,
+  stopped: AbortSignal,
+  options: { intervalMs?: number } = {},
+): ArchiveWatch {
+  const intervalMs = options.intervalMs ?? INTERVAL_MS;
+  const clients: { hosts: HostList; signal: AbortSignal }[] = [];
+  const known = new Map<string, string>();
+  let lastFailure: string | null = null;
+  let current: { controller: AbortController; done: Promise<void> } | null = null;
+
+  function latestHosts(): HostList | null {
+    const open = clients.findLast((client) => !client.signal.aborted);
+    return open === undefined ? null : open.hosts;
+  }
+
+  function report(result: ReconcileResult): void {
+    if (!(result instanceof Map)) {
+      if (result.failed !== lastFailure) {
+        lastFailure = result.failed;
+        deps.log(`run failed: ${result.failed}`);
+      }
+      return;
+    }
+    lastFailure = null;
+    for (const name of known.keys()) {
+      if (!result.has(name)) {
+        known.delete(name);
+      }
+    }
+    for (const [name, state] of result) {
+      const line = describeState(name, state);
+      if (known.get(name) !== line) {
+        known.set(name, line);
+        deps.log(line);
+      }
+    }
+  }
+
+  async function loop(signal: AbortSignal, previous: Promise<void>): Promise<void> {
+    // A new loop waits for the end of an aborted one, so passes never overlap.
+    await previous;
+    for (;;) {
+      const hosts = latestHosts();
+      if (signal.aborted || hosts === null) {
+        return;
+      }
+      let result: ReconcileResult;
+      try {
+        // Each pass depends on the previous one having ended.
+        // oxlint-disable-next-line no-await-in-loop
+        result = await reconcile(deps, hosts, signal);
+      } catch (error) {
+        result = { failed: error instanceof Error ? error.message : String(error) };
+      }
+      if (signal.aborted) {
+        return;
+      }
+      report(result);
+      try {
+        // oxlint-disable-next-line no-await-in-loop
+        await deps.sleep(intervalMs, signal);
+      } catch {
+        if (signal.aborted) {
+          return;
+        }
+      }
+    }
+  }
+
+  function start(): void {
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    stopped.addEventListener("abort", abort, { once: true });
+    const previous = current?.done ?? Promise.resolve();
+    const done = loop(controller.signal, previous).finally(() => {
+      stopped.removeEventListener("abort", abort);
+      if (current?.controller === controller) {
+        current = null;
+      }
+    });
+    current = { controller, done };
+  }
+
+  return {
+    attach(hosts, signal) {
+      if (stopped.aborted || signal.aborted) {
+        return;
+      }
+      const client = { hosts, signal };
+      clients.push(client);
+      signal.addEventListener(
+        "abort",
+        () => {
+          clients.splice(clients.indexOf(client), 1);
+          if (clients.length === 0) {
+            current?.controller.abort();
+          }
+        },
+        { once: true },
+      );
+      if (current === null || current.controller.signal.aborted) {
+        start();
+      }
+    },
+    idle() {
+      return current?.done ?? Promise.resolve();
+    },
+  };
 }

@@ -16,12 +16,15 @@ function answering(stdout: string): RunCommand {
 describe("listSandboxHosts", () => {
   it("returns the marked hosts", async () => {
     const entries: HostEntry[] = [
-      { serverId: "srv_1", metadata: { "sbx-sandbox": NAME } },
+      { serverId: "srv_1", status: "online", metadata: { "sbx-sandbox": NAME } },
       { serverId: "srv_2", metadata: {} },
       { serverId: "srv_3" },
     ];
     const result = await listSandboxHosts({ list: () => Promise.resolve({ hosts: entries }) });
-    expect(result).toEqual({ ok: true, hosts: [{ sandboxName: NAME, serverId: "srv_1" }] });
+    expect(result).toEqual({
+      ok: true,
+      hosts: [{ sandboxName: NAME, serverId: "srv_1", hostStatus: "online" }],
+    });
   });
 
   it("turns a failing list into a reason", async () => {

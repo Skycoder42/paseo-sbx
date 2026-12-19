@@ -2,13 +2,15 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execCommand, type PluginServerContext } from "@getpaseo/plugin/server";
+import { listSandboxes, listSandboxHosts, readSandbox } from "./server/archive-probe";
+import { createArchiveWatch } from "./server/archive-watch";
 import { listAgentEntries } from "./server/cleanup";
 import { git } from "./server/git";
 import { probeSandboxDaemon } from "./server/host";
-import { createOperationStore } from "./server/operations";
+import { busySandboxes, createOperationStore } from "./server/operations";
 import { runPreflight } from "./server/preflight";
 import { createOnHost } from "./server/sandbox-workspace";
-import { runStart } from "./server/start";
+import { runStart, sleep } from "./server/start";
 import { getToolVersions } from "./server/tool-versions";
 import { dismissOperationRpc, operationsEvents } from "./shared/operations";
 import { preflightRpc } from "./shared/preflight";
@@ -21,13 +23,26 @@ export default function contribute(server: PluginServerContext) {
   const stopped = new AbortController();
   // The running sandbox starts for the sidebar row; lost when the plugin stops (approach A).
   const operations = createOperationStore();
+  // Logs when a sandbox workspace gets archived, while a sidebar keeps `operationsEvents` open.
+  const archiveWatch = createArchiveWatch(
+    {
+      listSandboxHosts: (hosts) => listSandboxHosts(hosts),
+      listSandboxes: () => listSandboxes(),
+      readSandbox: (name) => readSandbox(name),
+      busySandboxes: () => busySandboxes(operations.snapshot()),
+      log: (message) => console.log(`paseo-sbx: archive-watch ${message}`),
+      sleep,
+    },
+    stopped.signal,
+  );
   server.handle(toolVersionsRpc, () => getToolVersions());
   server.handle(preflightRpc, (input, context) =>
     runPreflight(input, (options) => context.paseo.workspaces.list(options)),
   );
-  server.handle(operationsEvents, (_input, { push, signal }) => {
+  server.handle(operationsEvents, (_input, { push, signal, paseo }) => {
     const stop = operations.watch((list) => push({ operations: list }));
     signal.addEventListener("abort", stop, { once: true });
+    archiveWatch.attach(paseo.hosts, signal);
   });
   server.handle(dismissOperationRpc, ({ id }) => ({ dismissed: operations.dismiss(id) }));
   server.handle(startRpc, (input, context) =>
