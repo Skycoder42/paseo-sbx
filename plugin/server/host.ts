@@ -3,8 +3,9 @@
  *
  * The daemon in the sandbox is probed first and the host is added only once it answers: a host
  * added earlier would stay "connecting" or "offline" in the host list, and if the daemon never
- * comes up, the user would be left with a host that is never online. The plugin never removes a
- * sandbox or a host it added; on failure it names the command that removes the sandbox.
+ * comes up, the user would be left with a host that is never online. Adding never removes a
+ * sandbox or a host; on failure it names the command that removes the sandbox. Only the archive
+ * watch removes both, after the workspace was archived (M17).
  */
 
 import { execCommand } from "@getpaseo/plugin/server";

@@ -17,8 +17,13 @@ export async function git(run: RunCommand, cwd: string, args: string[]): Promise
  * Runs a git command that changes the repository, such as `switch`. Unlike `git`, without
  * `--no-optional-locks`: writing commands must take their locks.
  */
-export async function gitWrite(run: RunCommand, cwd: string, args: string[]): Promise<string> {
-  const { stdout } = await run("git", ["-C", cwd, ...args], { timeout: GIT_TIMEOUT_MS });
+export async function gitWrite(
+  run: RunCommand,
+  cwd: string,
+  args: string[],
+  timeout: number = GIT_TIMEOUT_MS,
+): Promise<string> {
+  const { stdout } = await run("git", ["-C", cwd, ...args], { timeout });
   return stdout;
 }
 

@@ -16,9 +16,15 @@ import {
   type SandboxState,
   selectSandboxHosts,
 } from "../archive-watch";
+import type { CloneCheck, Presence } from "../sandbox-removal";
 
 const NAME = "my-app-main-k3f9";
-const HOST: SandboxHost = { sandboxName: NAME, serverId: "srv_1", hostStatus: "online" };
+const HOST: SandboxHost = {
+  sandboxName: NAME,
+  registrationId: "reg_1",
+  serverId: "srv_1",
+  hostStatus: "online",
+};
 const RUNNING: SandboxList = { ok: true, status: new Map([[NAME, "running"]]) };
 
 function entry(
@@ -100,7 +106,14 @@ describe("decision table", () => {
     {
       row: "11 archived",
       remote: ARCHIVED_REMOTE,
-      expected: { kind: "archived", workspaceId: "wks_a", archivedAt: "2026-12-06T13:56:29.816Z" },
+      expected: {
+        kind: "archived",
+        workspaceId: "wks_a",
+        archivedAt: "2026-12-06T13:56:29.816Z",
+        cwd: "/repo",
+        registrationId: "reg_1",
+        serverId: "srv_1",
+      },
     },
   ];
 
@@ -140,6 +153,9 @@ describe("classifyRemote", () => {
       kind: "archived",
       workspaceId: "wks_a",
       archivedAt: "2026-12-06T13:56:29.816Z",
+      cwd: "/repo",
+      registrationId: "reg_1",
+      serverId: "srv_1",
     });
   });
 
@@ -158,6 +174,9 @@ describe("classifyRemote", () => {
       kind: "archived",
       workspaceId: "wks_a",
       archivedAt: "2026-12-06T13:56:29.816Z",
+      cwd: "/repo",
+      registrationId: "reg_1",
+      serverId: "srv_1",
     });
     expect(classifyRemote(HOST, remote(others))).toEqual({
       kind: "state-lost",
@@ -199,11 +218,16 @@ describe("selectSandboxHosts", () => {
   it("keeps marked hosts and drops others", () => {
     expect(
       selectSandboxHosts([
-        { serverId: "srv_1", status: "online", metadata: { "sbx-sandbox": NAME } },
-        { serverId: "srv_2", metadata: { other: "x" } },
-        { serverId: "srv_3", metadata: { "sbx-sandbox": "" } },
-        { serverId: "srv_4" },
-        { serverId: "srv_5", metadata: null },
+        {
+          registrationId: "reg_1",
+          serverId: "srv_1",
+          status: "online",
+          metadata: { "sbx-sandbox": NAME },
+        },
+        { registrationId: "reg_2", serverId: "srv_2", metadata: { other: "x" } },
+        { registrationId: "reg_3", serverId: "srv_3", metadata: { "sbx-sandbox": "" } },
+        { registrationId: "reg_4", serverId: "srv_4" },
+        { registrationId: "reg_5", serverId: "srv_5", metadata: null },
       ]),
     ).toEqual([HOST]);
   });
@@ -211,23 +235,23 @@ describe("selectSandboxHosts", () => {
   it("maps a missing or empty serverId to null", () => {
     expect(
       selectSandboxHosts([
-        { metadata: { "sbx-sandbox": "a" } },
-        { serverId: "", metadata: { "sbx-sandbox": "b" } },
-        { serverId: null, metadata: { "sbx-sandbox": "c" } },
+        { registrationId: "reg_6", metadata: { "sbx-sandbox": "a" } },
+        { registrationId: "reg_7", serverId: "", metadata: { "sbx-sandbox": "b" } },
+        { registrationId: "reg_8", serverId: null, metadata: { "sbx-sandbox": "c" } },
       ]),
     ).toEqual([
-      { sandboxName: "a", serverId: null, hostStatus: "unknown" },
-      { sandboxName: "b", serverId: null, hostStatus: "unknown" },
-      { sandboxName: "c", serverId: null, hostStatus: "unknown" },
+      { sandboxName: "a", registrationId: "reg_6", serverId: null, hostStatus: "unknown" },
+      { sandboxName: "b", registrationId: "reg_7", serverId: null, hostStatus: "unknown" },
+      { sandboxName: "c", registrationId: "reg_8", serverId: null, hostStatus: "unknown" },
     ]);
   });
 
   it("keeps the host status, unknown when missing or empty", () => {
     expect(
       selectSandboxHosts([
-        { status: "offline", metadata: { "sbx-sandbox": "a" } },
-        { status: "", metadata: { "sbx-sandbox": "b" } },
-        { status: null, metadata: { "sbx-sandbox": "c" } },
+        { registrationId: "reg_9", status: "offline", metadata: { "sbx-sandbox": "a" } },
+        { registrationId: "reg_10", status: "", metadata: { "sbx-sandbox": "b" } },
+        { registrationId: "reg_11", status: null, metadata: { "sbx-sandbox": "c" } },
       ]).map((host) => host.hostStatus),
     ).toEqual(["offline", "unknown", "unknown"]);
   });
@@ -235,9 +259,24 @@ describe("selectSandboxHosts", () => {
   it("keeps one host per sandbox, preferring the first with a serverId", () => {
     expect(
       selectSandboxHosts([
-        { serverId: null, status: "online", metadata: { "sbx-sandbox": NAME } },
-        { serverId: "srv_1", status: "online", metadata: { "sbx-sandbox": NAME } },
-        { serverId: "srv_2", status: "offline", metadata: { "sbx-sandbox": NAME } },
+        {
+          registrationId: "reg_12",
+          serverId: null,
+          status: "online",
+          metadata: { "sbx-sandbox": NAME },
+        },
+        {
+          registrationId: "reg_1",
+          serverId: "srv_1",
+          status: "online",
+          metadata: { "sbx-sandbox": NAME },
+        },
+        {
+          registrationId: "reg_14",
+          serverId: "srv_2",
+          status: "offline",
+          metadata: { "sbx-sandbox": NAME },
+        },
       ]),
     ).toEqual([HOST]);
   });
@@ -291,7 +330,14 @@ describe("parseRemoteOutput", () => {
 describe("describeState", () => {
   it.each<[SandboxState, string]>([
     [
-      { kind: "archived", workspaceId: "wks_a", archivedAt: "2026-12-06T13:56:29Z" },
+      {
+        kind: "archived",
+        workspaceId: "wks_a",
+        archivedAt: "2026-12-06T13:56:29Z",
+        cwd: "/repo",
+        registrationId: "reg_1",
+        serverId: "srv_1",
+      },
       `${NAME}: archived (wks_a, 2026-12-06T13:56:29Z)`,
     ],
     [{ kind: "active", workspaceId: "wks_b" }, `${NAME}: active (wks_b)`],
@@ -313,18 +359,37 @@ function flush(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve));
 }
 
-/** A `HostList` only used as a token; the fake `listSandboxHosts` records which one it got. */
-function hostList(): HostList {
-  return { list: () => Promise.reject(new Error("not used")) };
+/**
+ * A `HostList` used as a token, since the fake `listSandboxHosts` records which one it got; it
+ * records the hosts removed through it.
+ */
+function hostList(removed: string[] = []): HostList {
+  return {
+    list: () => Promise.reject(new Error("not used")),
+    remove: (registrationId) => {
+      removed.push(registrationId);
+      return Promise.resolve();
+    },
+  };
 }
 
 const OTHER = "other-app-main-x1y2";
+const HEAD_COMMIT = "0123456789abcdef0123456789abcdef01234567";
 
 interface FakeState {
   hosts: { ok: true; hosts: SandboxHost[] } | { ok: false; reason: string } | Error;
   list: SandboxList;
   remotes: Map<string, RemoteRead>;
   busy: Set<string>;
+  removal: {
+    remote: Presence;
+    clone: CloneCheck;
+    fetch: { ok: true } | { ok: false; reason: string };
+    commit: Presence;
+    remove: { ok: true } | { ok: false; reason: string };
+  };
+  notify: { status: string } | Error;
+  hostRemoved: Error | null;
 }
 
 function fakeWatchDeps(initial: Partial<FakeState> = {}) {
@@ -333,15 +398,30 @@ function fakeWatchDeps(initial: Partial<FakeState> = {}) {
     list: RUNNING,
     remotes: new Map([[NAME, remote([ACTIVE_ENTRY])]]),
     busy: new Set(),
+    removal: {
+      remote: { kind: "present" },
+      clone: { kind: "clean", head: HEAD_COMMIT },
+      fetch: { ok: true },
+      commit: { kind: "present" },
+      remove: { ok: true },
+    },
+    notify: { status: "sent" },
+    hostRemoved: null,
     ...initial,
   };
   const logs: string[] = [];
   const hostLists: HostList[] = [];
   const reads: string[] = [];
+  /** The removal steps in the order they ran, e.g. `fetch my-app-main-k3f9`. */
+  const steps: string[] = [];
+  const notifications: { title: string; body: string; key: string; open?: unknown }[] = [];
+  const removedHosts: { sandboxName: string; serverId: string }[] = [];
   let sbxCalls = 0;
   let sleeping: { resolve: () => void } | null = null;
   /** When set, `readSandbox` waits until `release` is called. */
   let gate: { promise: Promise<void>; release: () => void } | null = null;
+  /** When set, `fetchSandbox` waits until `release` is called. */
+  let fetchGate: Promise<void> | null = null;
 
   const deps: ArchiveWatchDeps = {
     listSandboxHosts: (hosts) => {
@@ -360,6 +440,37 @@ function fakeWatchDeps(initial: Partial<FakeState> = {}) {
       return state.remotes.get(name) ?? { kind: "failed", reason: "unknown sandbox" };
     },
     busySandboxes: () => state.busy,
+    removal: {
+      hasSandboxRemote: (_cwd, name) => {
+        steps.push(`remote ${name}`);
+        return Promise.resolve(state.removal.remote);
+      },
+      checkClone: (name) => {
+        steps.push(`clone ${name}`);
+        return Promise.resolve(state.removal.clone);
+      },
+      fetchSandbox: async (_cwd, name) => {
+        steps.push(`fetch ${name}`);
+        await fetchGate;
+        steps.push(`fetched ${name}`);
+        return state.removal.fetch;
+      },
+      hasCommit: () => Promise.resolve(state.removal.commit),
+      removeSandbox: (_cwd, name) => {
+        steps.push(`rm ${name}`);
+        return Promise.resolve(state.removal.remove);
+      },
+    },
+    notify: (notification) => {
+      notifications.push(notification);
+      return state.notify instanceof Error
+        ? Promise.reject(state.notify)
+        : Promise.resolve(state.notify);
+    },
+    hostRemoved: (host) => {
+      removedHosts.push(host);
+      return state.hostRemoved === null ? Promise.resolve() : Promise.reject(state.hostRemoved);
+    },
     log: (message) => logs.push(message),
     sleep: (_ms, signal) =>
       new Promise<void>((resolve, reject) => {
@@ -378,6 +489,9 @@ function fakeWatchDeps(initial: Partial<FakeState> = {}) {
     logs,
     hostLists,
     reads,
+    steps,
+    notifications,
+    removedHosts,
     sbxCalls: () => sbxCalls,
     sleeping: () => sleeping !== null,
     /** Ends the current sleep and lets the next pass run. */
@@ -386,6 +500,16 @@ function fakeWatchDeps(initial: Partial<FakeState> = {}) {
       sleeping = null;
       current?.resolve();
       await flush();
+    },
+    holdFetch() {
+      let release = () => {};
+      fetchGate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return () => {
+        fetchGate = null;
+        release();
+      };
     },
     holdReads() {
       let release = () => {};
@@ -431,7 +555,10 @@ describe("reconcile", () => {
     const fake = fakeWatchDeps({
       hosts: {
         ok: true,
-        hosts: [HOST, { sandboxName: OTHER, serverId: null, hostStatus: "online" }],
+        hosts: [
+          HOST,
+          { sandboxName: OTHER, registrationId: "reg_2", serverId: null, hostStatus: "online" },
+        ],
       },
       list: {
         ok: true,
@@ -456,7 +583,10 @@ describe("reconcile", () => {
     const fake = fakeWatchDeps({
       hosts: {
         ok: true,
-        hosts: [HOST, { sandboxName: OTHER, serverId: null, hostStatus: "online" }],
+        hosts: [
+          HOST,
+          { sandboxName: OTHER, registrationId: "reg_2", serverId: null, hostStatus: "online" },
+        ],
       },
       list: {
         ok: true,
@@ -481,7 +611,10 @@ describe("reconcile", () => {
     const fake = fakeWatchDeps({
       hosts: {
         ok: true,
-        hosts: [HOST, { sandboxName: OTHER, serverId: null, hostStatus: "online" }],
+        hosts: [
+          HOST,
+          { sandboxName: OTHER, registrationId: "reg_2", serverId: null, hostStatus: "online" },
+        ],
       },
       list: {
         ok: true,
@@ -523,7 +656,10 @@ describe("createArchiveWatch", () => {
     const fake = fakeWatchDeps({
       hosts: {
         ok: true,
-        hosts: [HOST, { sandboxName: OTHER, serverId: null, hostStatus: "online" }],
+        hosts: [
+          HOST,
+          { sandboxName: OTHER, registrationId: "reg_2", serverId: null, hostStatus: "online" },
+        ],
       },
       list: { ok: true, status: new Map([[NAME, "running"]]) },
     });
@@ -538,7 +674,10 @@ describe("createArchiveWatch", () => {
 
     fake.state.remotes.set(NAME, ARCHIVED_REMOTE);
     await fake.wake();
-    expect(fake.logs.slice(2)).toEqual([`${NAME}: archived (wks_a, 2026-12-06T13:56:29.816Z)`]);
+    expect(fake.logs.slice(2)).toEqual([
+      `${NAME}: archived (wks_a, 2026-12-06T13:56:29.816Z)`,
+      `${NAME}: removed (commits in refs/sandboxes/${NAME}/*)`,
+    ]);
   });
 
   it("logs a change of the detail alone", async () => {
@@ -761,5 +900,336 @@ describe("createArchiveWatch", () => {
     await flush();
 
     expect(fake.hostLists).toEqual([]);
+  });
+});
+
+describe("removal in the watch", () => {
+  const REMOVED = `${NAME}: removed (commits in refs/sandboxes/${NAME}/*)`;
+  const OTHER_HOST: SandboxHost = {
+    sandboxName: OTHER,
+    registrationId: "reg_2",
+    serverId: null,
+    hostStatus: "online",
+  };
+
+  function archivedFake(initial: Partial<FakeState> = {}) {
+    return fakeWatchDeps({ remotes: new Map([[NAME, ARCHIVED_REMOTE]]), ...initial });
+  }
+
+  it.each<[string, Partial<FakeState>]>([
+    ["active", {}],
+    ["stopped", { list: { ok: true, status: new Map([[NAME, "stopped"]]) } }],
+    ["gone", { list: { ok: true, status: new Map() } }],
+    ["unreachable", { remotes: new Map([[NAME, { kind: "failed", reason: "ssh failed" }]]) }],
+    ["state-lost", { remotes: new Map([[NAME, { kind: "no-registry" }]]) }],
+    ["creating", { busy: new Set([NAME]) }],
+    [
+      "unreachable, with an archived registry behind an offline host",
+      {
+        hosts: { ok: true, hosts: [{ ...HOST, hostStatus: "offline" }] },
+        remotes: new Map([[NAME, ARCHIVED_REMOTE]]),
+      },
+    ],
+  ])("runs no removal step for a sandbox that is %s", async (_name, initial) => {
+    const fake = fakeWatchDeps(initial);
+    const removed: string[] = [];
+    const watch = createArchiveWatch(fake.deps, new AbortController().signal);
+
+    watch.attach(hostList(removed), new AbortController().signal);
+    await flush();
+
+    expect(fake.steps).toEqual([]);
+    expect(removed).toEqual([]);
+    expect(fake.notifications).toEqual([]);
+  });
+
+  it("removes an archived sandbox and its host after logging the state", async () => {
+    const fake = archivedFake();
+    const removed: string[] = [];
+    const watch = createArchiveWatch(fake.deps, new AbortController().signal);
+
+    watch.attach(hostList(removed), new AbortController().signal);
+    await flush();
+
+    expect(fake.logs).toEqual([`${NAME}: archived (wks_a, 2026-12-06T13:56:29.816Z)`, REMOVED]);
+    expect(fake.steps).toEqual([
+      `remote ${NAME}`,
+      `clone ${NAME}`,
+      `fetch ${NAME}`,
+      `fetched ${NAME}`,
+      `rm ${NAME}`,
+    ]);
+    expect(removed).toEqual(["reg_1"]);
+    expect(fake.notifications).toEqual([
+      {
+        title: "Sandbox removed",
+        body: `${NAME}: its commits are in refs/sandboxes/${NAME}/*. Paseo still lists its host; remove it in Settings → Hosts (Paseo bug #8862).`,
+        key: `removal-${NAME}`,
+        open: { type: "screen", screenId: "host-settings" },
+      },
+    ]);
+    expect(fake.removedHosts).toEqual([{ sandboxName: NAME, serverId: "srv_1" }]);
+  });
+
+  it("remembers no host that never connected", async () => {
+    const fake = archivedFake({ hosts: { ok: true, hosts: [{ ...HOST, serverId: null }] } });
+    const watch = createArchiveWatch(fake.deps, new AbortController().signal);
+
+    watch.attach(hostList(), new AbortController().signal);
+    await flush();
+
+    expect(fake.logs.at(-1)).toBe(REMOVED);
+    expect(fake.removedHosts).toEqual([]);
+  });
+
+  it("still notifies when remembering the removed host fails", async () => {
+    const fake = archivedFake({ hostRemoved: new Error("disk full") });
+    const watch = createArchiveWatch(fake.deps, new AbortController().signal);
+
+    watch.attach(hostList(), new AbortController().signal);
+    await flush();
+
+    expect(fake.logs.slice(1)).toEqual([
+      REMOVED,
+      `remembering the removed host of ${NAME} failed: disk full`,
+    ]);
+    expect(fake.notifications.map((notification) => notification.title)).toEqual([
+      "Sandbox removed",
+    ]);
+  });
+
+  it("opens nothing on a tap of a kept or failed notification", async () => {
+    const fake = archivedFake();
+    fake.state.removal.clone = { kind: "dirty" };
+    const watch = createArchiveWatch(fake.deps, new AbortController().signal);
+
+    watch.attach(hostList(), new AbortController().signal);
+    await flush();
+
+    expect(fake.notifications[0]).not.toHaveProperty("open");
+  });
+
+  it("removes two archived sandboxes one after the other", async () => {
+    const fake = archivedFake({
+      hosts: { ok: true, hosts: [HOST, OTHER_HOST] },
+      list: {
+        ok: true,
+        status: new Map([
+          [NAME, "running"],
+          [OTHER, "running"],
+        ]),
+      },
+      remotes: new Map([
+        [NAME, ARCHIVED_REMOTE],
+        [
+          OTHER,
+          remote([entry("wks_o", "2026-12-07T00:00:00Z", { role: "sandbox", sandbox: OTHER })]),
+        ],
+      ]),
+    });
+    const removed: string[] = [];
+    const watch = createArchiveWatch(fake.deps, new AbortController().signal);
+    const release = fake.holdFetch();
+
+    watch.attach(hostList(removed), new AbortController().signal);
+    await flush();
+    expect(fake.steps).toEqual([`remote ${NAME}`, `clone ${NAME}`, `fetch ${NAME}`]);
+
+    release();
+    await flush();
+    expect(fake.steps).toEqual([
+      `remote ${NAME}`,
+      `clone ${NAME}`,
+      `fetch ${NAME}`,
+      `fetched ${NAME}`,
+      `rm ${NAME}`,
+      `remote ${OTHER}`,
+      `clone ${OTHER}`,
+      `fetch ${OTHER}`,
+      `fetched ${OTHER}`,
+      `rm ${OTHER}`,
+    ]);
+    expect(removed).toEqual(["reg_1", "reg_2"]);
+  });
+
+  it("starts no second removal after an abort during the first", async () => {
+    const fake = archivedFake({
+      hosts: { ok: true, hosts: [HOST, OTHER_HOST] },
+      list: {
+        ok: true,
+        status: new Map([
+          [NAME, "running"],
+          [OTHER, "running"],
+        ]),
+      },
+      remotes: new Map([
+        [NAME, ARCHIVED_REMOTE],
+        [
+          OTHER,
+          remote([entry("wks_o", "2026-12-07T00:00:00Z", { role: "sandbox", sandbox: OTHER })]),
+        ],
+      ]),
+    });
+    const removed: string[] = [];
+    const client = new AbortController();
+    const removeSandbox = fake.deps.removal.removeSandbox;
+    fake.deps.removal.removeSandbox = async (cwd, name) => {
+      const result = await removeSandbox(cwd, name);
+      client.abort();
+      return result;
+    };
+    const watch = createArchiveWatch(fake.deps, new AbortController().signal);
+
+    watch.attach(hostList(removed), client.signal);
+    await watch.idle();
+
+    expect(removed).toEqual(["reg_1"]);
+    expect(fake.steps.filter((step) => step.endsWith(OTHER))).toEqual([]);
+    expect(fake.logs.at(-1)).toBe(REMOVED);
+  });
+
+  it("reports a kept sandbox once and again when the reason changes", async () => {
+    const fake = archivedFake();
+    fake.state.removal.clone = { kind: "dirty" };
+    const removed: string[] = [];
+    const watch = createArchiveWatch(fake.deps, new AbortController().signal);
+
+    watch.attach(hostList(removed), new AbortController().signal);
+    await flush();
+    await fake.wake();
+    expect(fake.logs.slice(1)).toEqual([`${NAME}: kept (uncommitted changes)`]);
+    expect(fake.notifications).toEqual([
+      {
+        title: "Sandbox not removed",
+        body: `${NAME}: uncommitted changes. Commit or discard the changes in the sandbox, or remove it with: sbx rm --force ${NAME}`,
+        key: `removal-${NAME}`,
+      },
+    ]);
+    expect(fake.steps.filter((step) => step.startsWith("clone"))).toHaveLength(2);
+
+    fake.state.removal.clone = { kind: "detached" };
+    await fake.wake();
+    expect(fake.logs.slice(1)).toEqual([
+      `${NAME}: kept (uncommitted changes)`,
+      `${NAME}: kept (detached HEAD)`,
+    ]);
+    expect(fake.notifications).toHaveLength(2);
+    expect(removed).toEqual([]);
+    expect(fake.steps.filter((step) => step.startsWith("rm"))).toEqual([]);
+  });
+
+  it("removes a kept sandbox in a later pass", async () => {
+    const fake = archivedFake();
+    fake.state.removal.clone = { kind: "dirty" };
+    const removed: string[] = [];
+    const watch = createArchiveWatch(fake.deps, new AbortController().signal);
+
+    watch.attach(hostList(removed), new AbortController().signal);
+    await flush();
+    fake.state.removal.clone = { kind: "clean", head: HEAD_COMMIT };
+    await fake.wake();
+
+    expect(fake.logs.slice(1)).toEqual([`${NAME}: kept (uncommitted changes)`, REMOVED]);
+    expect(fake.notifications.map((notification) => notification.title)).toEqual([
+      "Sandbox not removed",
+      "Sandbox removed",
+    ]);
+    expect(removed).toEqual(["reg_1"]);
+  });
+
+  it("starts no removal and logs nothing after an abort during the fetch", async () => {
+    const fake = archivedFake();
+    const removed: string[] = [];
+    const client = new AbortController();
+    const watch = createArchiveWatch(fake.deps, new AbortController().signal);
+    const release = fake.holdFetch();
+
+    watch.attach(hostList(removed), client.signal);
+    await flush();
+    client.abort();
+    release();
+    await watch.idle();
+
+    expect(fake.steps).toEqual([
+      `remote ${NAME}`,
+      `clone ${NAME}`,
+      `fetch ${NAME}`,
+      `fetched ${NAME}`,
+    ]);
+    expect(removed).toEqual([]);
+    expect(fake.logs).toEqual([`${NAME}: archived (wks_a, 2026-12-06T13:56:29.816Z)`]);
+  });
+
+  it("goes on after a removal step throws", async () => {
+    const fake = archivedFake();
+    fake.deps.removal.checkClone = () => Promise.reject(new Error("unexpected"));
+    const watch = createArchiveWatch(fake.deps, new AbortController().signal);
+
+    watch.attach(hostList(), new AbortController().signal);
+    await flush();
+    expect(fake.logs.slice(1)).toEqual([`${NAME}: removal failed (unexpected)`]);
+    expect(fake.sleeping()).toBe(true);
+
+    fake.deps.removal.checkClone = () => Promise.resolve({ kind: "clean", head: HEAD_COMMIT });
+    await fake.wake();
+    expect(fake.logs.slice(1)).toEqual([`${NAME}: removal failed (unexpected)`, REMOVED]);
+  });
+
+  it("reports a failed host removal", async () => {
+    const fake = archivedFake();
+    const watch = createArchiveWatch(fake.deps, new AbortController().signal);
+    const hosts: HostList = { ...hostList(), remove: () => Promise.reject(new Error("gone")) };
+
+    watch.attach(hosts, new AbortController().signal);
+    await flush();
+
+    expect(fake.logs.slice(1)).toEqual([`${NAME}: removal failed (host removal failed: gone)`]);
+    expect(fake.notifications.map((notification) => notification.title)).toEqual([
+      "Sandbox removal failed",
+    ]);
+  });
+
+  it("forgets the outcome of a vanished host", async () => {
+    const fake = archivedFake();
+    fake.state.removal.clone = { kind: "dirty" };
+    const watch = createArchiveWatch(fake.deps, new AbortController().signal);
+
+    watch.attach(hostList(), new AbortController().signal);
+    await flush();
+    fake.state.hosts = { ok: true, hosts: [] };
+    await fake.wake();
+    fake.state.hosts = { ok: true, hosts: [HOST] };
+    await fake.wake();
+
+    expect(fake.notifications).toHaveLength(2);
+  });
+
+  it("keeps the outcome while a pass fails as a whole", async () => {
+    const fake = archivedFake();
+    fake.state.removal.clone = { kind: "dirty" };
+    const watch = createArchiveWatch(fake.deps, new AbortController().signal);
+
+    watch.attach(hostList(), new AbortController().signal);
+    await flush();
+    fake.state.hosts = { ok: false, reason: "host list failed: boom" };
+    await fake.wake();
+    fake.state.hosts = { ok: true, hosts: [HOST] };
+    await fake.wake();
+
+    expect(fake.notifications).toHaveLength(1);
+  });
+
+  it.each<[string, { status: string } | Error, string]>([
+    ["not shown", { status: "rate_limited" }, `notification for ${NAME} not shown: rate_limited`],
+    ["failing", new Error("no client"), `notification for ${NAME} failed: no client`],
+  ])("logs a notification that is %s", async (_name, notify, line) => {
+    const fake = archivedFake({ notify });
+    fake.state.removal.clone = { kind: "dirty" };
+    const watch = createArchiveWatch(fake.deps, new AbortController().signal);
+
+    watch.attach(hostList(), new AbortController().signal);
+    await flush();
+
+    expect(fake.logs.slice(1)).toEqual([`${NAME}: kept (uncommitted changes)`, line]);
   });
 });

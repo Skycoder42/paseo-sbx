@@ -7,8 +7,8 @@
  * directory is removed by the wrapper after exit code 0, once it printed the result or gave up
  * waiting, so the plugin cannot remove it before the wrapper read it; after any other ending the
  * plugin removes it. Only when the sandbox is ready the plugin also writes a third file, and the
- * wrapper then ends without waiting for Enter. The plugin never removes a sandbox, whatever the
- * outcome.
+ * wrapper then ends without waiting for Enter. Starting never removes a sandbox, whatever the
+ * outcome; only the archive watch does, after its workspace was archived (M17).
  */
 
 import { sbxCreateLabel } from "../shared/sandbox";

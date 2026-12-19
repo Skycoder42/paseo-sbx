@@ -9,6 +9,10 @@ function failing(fields: Record<string, unknown>): RunCommand {
   return () => Promise.reject(Object.assign(new Error("Command failed"), fields));
 }
 
+function notUsed(): Promise<void> {
+  return Promise.reject(new Error("not used"));
+}
+
 function answering(stdout: string): RunCommand {
   return () => Promise.resolve({ stdout, stderr: "" });
 }
@@ -16,26 +20,37 @@ function answering(stdout: string): RunCommand {
 describe("listSandboxHosts", () => {
   it("returns the marked hosts", async () => {
     const entries: HostEntry[] = [
-      { serverId: "srv_1", status: "online", metadata: { "sbx-sandbox": NAME } },
-      { serverId: "srv_2", metadata: {} },
-      { serverId: "srv_3" },
+      {
+        registrationId: "reg_1",
+        serverId: "srv_1",
+        status: "online",
+        metadata: { "sbx-sandbox": NAME },
+      },
+      { registrationId: "reg_2", serverId: "srv_2", metadata: {} },
+      { registrationId: "reg_3", serverId: "srv_3" },
     ];
-    const result = await listSandboxHosts({ list: () => Promise.resolve({ hosts: entries }) });
+    const result = await listSandboxHosts({
+      list: () => Promise.resolve({ hosts: entries }),
+      remove: notUsed,
+    });
     expect(result).toEqual({
       ok: true,
-      hosts: [{ sandboxName: NAME, serverId: "srv_1", hostStatus: "online" }],
+      hosts: [
+        { sandboxName: NAME, registrationId: "reg_1", serverId: "srv_1", hostStatus: "online" },
+      ],
     });
   });
 
   it("turns a failing list into a reason", async () => {
     const result = await listSandboxHosts({
       list: () => Promise.reject(new Error("daemon gone")),
+      remove: notUsed,
     });
     expect(result).toEqual({ ok: false, reason: "host list failed: daemon gone" });
   });
 
   it("describes a thrown non-error", async () => {
-    const result = await listSandboxHosts({ list: () => Promise.reject("boom") });
+    const result = await listSandboxHosts({ list: () => Promise.reject("boom"), remove: notUsed });
     expect(result).toEqual({ ok: false, reason: "host list failed: boom" });
   });
 });

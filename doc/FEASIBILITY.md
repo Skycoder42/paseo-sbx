@@ -798,6 +798,27 @@ Projektliste. Wird der Host ausgetragen (Settings → Hosts → Remove), verschw
 auch der Workspace-Eintrag. Das Plugin muss den Host also selbst austragen, dann
 bleibt kein toter Eintrag zurück.
 
+**Nachtrag (2026-12-19, Abnahme M17):** Das genügt nicht. `paseo.hosts.remove`
+trägt den Host nur beim Daemon aus. Die App führt eine eigene Host-Liste
+(`@paseo:daemon-registry` im `localStorage`), in die `syncHostDiscovery`
+(`packages/app/src/runtime/host-runtime.ts`) jeden Host des Daemons als
+Verbindung „Via <Daemon>“ übernimmt, aber nie wieder entfernt. Host und
+Workspace-Eintrag bleiben deshalb in der App, auch nach einem Neustart, bis die
+Nutzerin den Host in Settings → Hosts entfernt. Bekannter Paseo-Bug
+[#8862](https://github.com/getpaseo/paseo/issues/8862) (offen, p1), Fix in
+[PR #8863](https://github.com/getpaseo/paseo/pull/8863) (offen); Gegenstück
+[#9310](https://github.com/getpaseo/paseo/issues/9310): Entfernt man den Host
+zuerst in der App, legt die App ihn neu an, solange der Daemon ihn listet. Die
+Reihenfolge Daemon, dann App ist also die einzige, die hält. Geprüft und
+verworfen: Plugin-SDK (Server und Client können die Liste der App nur lesen),
+CLI und Deep-Links (nur Daemon bzw. Navigation), Platzhalter-`serverId`
+(`local:`), Wiederverwenden von `serverId`s. Technisch möglich, aber verworfen:
+den `localStorage` der App bei geschlossener App ändern, die App über
+`--remote-debugging-port` fernsteuern (Sicherheitslücke), eine selbst gebaute App
+mit PR #8863. **Entscheidung:** Das Plugin meldet nach dem Entfernen per
+Benachrichtigung, dass der Host in Settings → Hosts von Hand zu entfernen ist,
+bis Paseo den Bug behebt.
+
 **Bewertung:** teilweise, Spike nötig (Aufräumen, Verhalten mit mehreren Hosts).
 Die Lösungsidee oben ist ein Kandidat dafür.
 

@@ -58,8 +58,8 @@ Alle Abnahmen nutzen dieselbe Umgebung, damit Ergebnisse vergleichbar bleiben.
 | M14.5 ✅ | Status in der Sidebar | Eine Zeile unten in der Sidebar zeigt jederzeit, was das Plugin gerade tut, und führt per Klick zum passenden Ort. | – |
 | **Phase D – Lebenszyklus** ||||
 | M15 ✅ | Neustart | Nach einem Neustart von Mac oder Paseo ist der SBX-Workspace ohne Handgriff wieder nutzbar. | S6, H3 |
-| M16 | Archivieren erkennen | Das Plugin auf dem Mac bemerkt, dass ein SBX-Workspace archiviert wurde, und protokolliert es. | P3 |
-| M17 | Sandbox entfernen | Beim Archivieren werden Commits gesichert, Sandbox und Host entfernt. | P3, S7, H3 |
+| M16 ✅ | Archivieren erkennen | Das Plugin auf dem Mac bemerkt, dass ein SBX-Workspace archiviert wurde, und protokolliert es. | P3 |
+| M17 ✅ | Sandbox entfernen | Beim Archivieren werden Commits gesichert, Sandbox und Host entfernt. | P3, S7, H3 |
 | M18 | Verwaiste Hosts aufräumen | Hosts, deren Sandbox nicht mehr existiert, verschwinden automatisch. | H3 |
 | **Phase E – Pflicht-Features** ||||
 | M19 | In VS Code öffnen | Eine Aktion öffnet den SBX-Workspace in VS Code. | K2 |
@@ -869,7 +869,7 @@ Durchlauf nach dem Start. Eine neue Sandbox stand im Log als `creating`, danach
 
 **Nicht enthalten:** Entfernen der Sandbox.
 
-### M17 – Sandbox entfernen
+### M17 – Sandbox entfernen ✅
 
 **Ziel:** Die Zeile „Workspace wird archiviert“ aus dem Lebenszyklus gilt, ohne
 dass Commits verloren gehen.
@@ -895,6 +895,24 @@ Umsetzung: [Plan](plans/2026-12-19-sandbox-entfernen.md).
 4. Andere SBX-Workspaces sind nicht betroffen.
 5. Sandbox, deren Fetch fehlschlägt (Testvariante) → Sandbox bleibt, Meldung ist
    sichtbar.
+
+**Ergebnis (2026-12-19):** Abnahme 1–5 bestanden, 3 mit Einschränkung. Nach dem
+Archivieren holt das Plugin die Commits nach `refs/sandboxes/<name>/*`, prüft,
+dass der Commit von `HEAD` angekommen ist, entfernt die Sandbox mit
+`sbx env rm --force` ohne Rückfallweg und trägt den Host aus. Als Testvariante
+für 5 diente eine uncommittete Änderung: `kept (uncommitted changes)` mit
+Benachrichtigung, nach dem Commit im nächsten Durchlauf `removed`. Beobachtungen:
+
+- Zu 3: Die App behält einen Host, den der Daemon austrägt, samt
+  Workspace-Eintrag, auch nach einem Neustart (Paseo-Bug
+  [#8862](https://github.com/getpaseo/paseo/issues/8862), Fix in PR #8863
+  offen). Kein Weg des Plugins erreicht die Host-Liste der App (H3). Bis zum Fix
+  meldet das Plugin den Host per Benachrichtigung und als Warnzeile in der
+  Seitenleiste; ein Klick öffnet Settings → Hosts, wo die Nutzerin ihn
+  entfernt. Danach verschwinden Host, Workspace-Eintrag und Warnzeile
+  dauerhaft.
+- Die Seite eines einzelnen Hosts kann ein Plugin nicht öffnen, nur die
+  Host-Liste (`paseo://settings/hosts`).
 
 **Nicht enthalten:** Aufräumen von Hosts ohne Archivieren.
 

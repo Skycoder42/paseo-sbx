@@ -8,10 +8,29 @@
  * `archivedAt` yields `archived`.
  */
 
+import type { PluginNotificationOpenTarget } from "@getpaseo/plugin/server";
+import { HOST_SETTINGS_SCREEN } from "../shared/removed-hosts";
 import { HOST_METADATA_KEY } from "./host";
+import {
+  describeRemoval,
+  type Notification,
+  type RemovalDeps,
+  type RemovalOutcome,
+  removeArchivedSandbox,
+} from "./sandbox-removal";
 
 export type SandboxState =
-  | { kind: "archived"; workspaceId: string; archivedAt: string }
+  | {
+      kind: "archived";
+      workspaceId: string;
+      archivedAt: string;
+      /** The main checkout on the Mac, shared by all marked workspaces; `null` if unclear. */
+      cwd: string | null;
+      /** The host to remove together with the sandbox (M17). */
+      registrationId: string;
+      /** The id the app knows the host by; `null` if it never connected. */
+      serverId: string | null;
+    }
   | { kind: "active"; workspaceId: string }
   | { kind: "stopped"; status: string }
   | { kind: "gone" }
@@ -22,6 +41,7 @@ export type SandboxState =
 /** A Paseo host the plugin registered for a sandbox. */
 export interface SandboxHost {
   sandboxName: string;
+  registrationId: string;
   serverId: string | null;
   /** Paseo's connection status of the host (`online`, `connecting`, …); `unknown` if missing. */
   hostStatus: string;
@@ -29,14 +49,16 @@ export interface SandboxHost {
 
 /** The fields of a `paseo.hosts.list()` entry read here. */
 export interface HostEntry {
+  registrationId: string;
   serverId?: string | null;
   status?: string | null;
   metadata?: Readonly<Record<string, string>> | null;
 }
 
-/** The subset of `context.paseo.hosts` used to list the hosts. */
+/** The subset of `context.paseo.hosts` used to list and remove the hosts. */
 export interface HostList {
   list(): Promise<{ hosts: readonly HostEntry[] }>;
+  remove(registrationId: string): Promise<void>;
 }
 
 /** The sandboxes from `sbx ls`, name → status; `ok: false` when it failed. */
@@ -66,7 +88,12 @@ export function selectSandboxHosts(entries: readonly HostEntry[]): SandboxHost[]
     const serverId = nonEmpty(entry.serverId);
     const known = byName.get(sandboxName);
     if (known === undefined || (known.serverId === null && serverId !== null)) {
-      byName.set(sandboxName, { sandboxName, serverId, hostStatus: entry.status || "unknown" });
+      byName.set(sandboxName, {
+        sandboxName,
+        registrationId: entry.registrationId,
+        serverId,
+        hostStatus: entry.status || "unknown",
+      });
     }
   }
   return [...byName.values()];
@@ -160,8 +187,16 @@ export function classifyRemote(host: SandboxHost, remote: RemoteRead): SandboxSt
   if (active !== undefined) {
     return { kind: "active", workspaceId: active.workspaceId };
   }
-  const [archived] = marked as [{ workspaceId: string; archivedAt: string }];
-  return { kind: "archived", workspaceId: archived.workspaceId, archivedAt: archived.archivedAt };
+  const [archived] = marked as [MarkedEntry & { archivedAt: string }];
+  const cwds = new Set(marked.map((record) => record.cwd));
+  return {
+    kind: "archived",
+    workspaceId: archived.workspaceId,
+    archivedAt: archived.archivedAt,
+    cwd: cwds.size === 1 ? archived.cwd : null,
+    registrationId: host.registrationId,
+    serverId: host.serverId,
+  };
 }
 
 /** The whole decision table; `remote` is only read when rows 1–4a do not decide. */
@@ -200,14 +235,16 @@ function stateDetail(state: SandboxState): string | null {
   }
 }
 
-/**
- * A registry entry of the sandbox workspace for `sandboxName`, or `null` for any other entry.
- * `archivedAt` is `null` while the workspace is active.
- */
-function markedEntry(
-  entry: unknown,
-  sandboxName: string,
-): { workspaceId: string; archivedAt: string | null } | null {
+interface MarkedEntry {
+  workspaceId: string;
+  /** `null` while the workspace is active. */
+  archivedAt: string | null;
+  /** The path of the clone, the same as the main checkout on the Mac; `null` if missing. */
+  cwd: string | null;
+}
+
+/** A registry entry of the sandbox workspace for `sandboxName`, or `null` for any other entry. */
+function markedEntry(entry: unknown, sandboxName: string): MarkedEntry | null {
   if (!isRecord(entry) || typeof entry.workspaceId !== "string" || !isRecord(entry.metadata)) {
     return null;
   }
@@ -216,7 +253,8 @@ function markedEntry(
     return null;
   }
   const archivedAt = typeof entry.archivedAt === "string" ? nonEmpty(entry.archivedAt) : null;
-  return { workspaceId: entry.workspaceId, archivedAt };
+  const cwd = typeof entry.cwd === "string" ? nonEmpty(entry.cwd) : null;
+  return { workspaceId: entry.workspaceId, archivedAt, cwd };
 }
 
 function parseJson(text: string): unknown {
@@ -235,6 +273,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 const INTERVAL_MS = 60_000;
 
 /** What the watch needs from the outside; the queries never throw (see `archive-probe.ts`). */
@@ -246,6 +288,16 @@ export interface ArchiveWatchDeps {
   readSandbox(name: string): Promise<RemoteRead>;
   /** Sandbox names with an operation in checkout, create or connect. */
   busySandboxes(): Set<string>;
+  /** The commands that remove an archived sandbox (M17). */
+  removal: RemovalDeps;
+  notify(
+    notification: Notification & { key: string; open?: PluginNotificationOpenTarget },
+  ): Promise<{ status: string }>;
+  /**
+   * Remembers a host removed from the daemon, which the app keeps until the user removes it
+   * (Paseo bug #8862).
+   */
+  hostRemoved(host: { sandboxName: string; serverId: string }): Promise<void>;
   log(message: string): void;
   /** Waits `ms`; rejects when `signal` aborts. */
   sleep(ms: number, signal: AbortSignal): Promise<void>;
@@ -304,8 +356,10 @@ export interface ArchiveWatch {
 /**
  * Watches the sandbox hosts while at least one client is attached: a pass right away, then one
  * `intervalMs` after the end of the previous, never overlapping. Logs a sandbox only when its
- * state changed since the last pass. The memory outlives a loop, so a client that reconnects
- * does not repeat known states. After `stopped` aborts nothing runs or logs anymore.
+ * state changed since the last pass. After the log, removes every archived sandbox, one after the
+ * other, and reports each outcome only when it changed (M17). The memory outlives a loop, so a
+ * client that reconnects does not repeat known states. After `stopped` aborts no further step
+ * starts.
  */
 export function createArchiveWatch(
   deps: ArchiveWatchDeps,
@@ -315,6 +369,8 @@ export function createArchiveWatch(
   const intervalMs = options.intervalMs ?? INTERVAL_MS;
   const clients: { hosts: HostList; signal: AbortSignal }[] = [];
   const known = new Map<string, string>();
+  /** The log line of the last removal outcome per sandbox. */
+  const removals = new Map<string, string>();
   let lastFailure: string | null = null;
   let current: { controller: AbortController; done: Promise<void> } | null = null;
 
@@ -346,6 +402,73 @@ export function createArchiveWatch(
     }
   }
 
+  async function reportRemoval(
+    name: string,
+    state: Extract<SandboxState, { kind: "archived" }>,
+    outcome: RemovalOutcome,
+  ): Promise<void> {
+    const { log, notification } = describeRemoval(name, outcome);
+    if (removals.get(name) === log) {
+      return;
+    }
+    removals.set(name, log);
+    deps.log(log);
+    const removed = outcome.kind === "removed";
+    if (removed && state.serverId !== null) {
+      try {
+        await deps.hostRemoved({ sandboxName: name, serverId: state.serverId });
+      } catch (error) {
+        deps.log(`remembering the removed host of ${name} failed: ${errorMessage(error)}`);
+      }
+    }
+    try {
+      const sent = await deps.notify({
+        ...notification,
+        key: `removal-${name}`,
+        // A tap opens the host list, where the user removes the host the app keeps.
+        ...(removed ? { open: { type: "screen", screenId: HOST_SETTINGS_SCREEN } } : {}),
+      });
+      if (sent.status !== "sent") {
+        deps.log(`notification for ${name} not shown: ${sent.status}`);
+      }
+    } catch (error) {
+      deps.log(`notification for ${name} failed: ${errorMessage(error)}`);
+    }
+  }
+
+  /** Removes the archived sandboxes of a pass one after the other. */
+  async function removeArchived(
+    result: Map<string, SandboxState>,
+    hosts: HostList,
+    signal: AbortSignal,
+  ): Promise<void> {
+    for (const name of removals.keys()) {
+      if (!result.has(name)) {
+        removals.delete(name);
+      }
+    }
+    for (const [name, state] of result) {
+      if (state.kind !== "archived") {
+        continue;
+      }
+      if (signal.aborted) {
+        return;
+      }
+      let outcome: RemovalOutcome | null;
+      try {
+        // At most one sbx or SSH process at a time, like the queries.
+        // oxlint-disable-next-line no-await-in-loop
+        outcome = await removeArchivedSandbox(deps.removal, hosts, name, state, signal);
+      } catch (error) {
+        outcome = { kind: "failed", step: "unexpected", reason: errorMessage(error) };
+      }
+      if (outcome !== null) {
+        // oxlint-disable-next-line no-await-in-loop
+        await reportRemoval(name, state, outcome);
+      }
+    }
+  }
+
   async function loop(signal: AbortSignal, previous: Promise<void>): Promise<void> {
     // A new loop waits for the end of an aborted one, so passes never overlap.
     await previous;
@@ -360,12 +483,16 @@ export function createArchiveWatch(
         // oxlint-disable-next-line no-await-in-loop
         result = await reconcile(deps, hosts, signal);
       } catch (error) {
-        result = { failed: error instanceof Error ? error.message : String(error) };
+        result = { failed: errorMessage(error) };
       }
       if (signal.aborted) {
         return;
       }
       report(result);
+      if (result instanceof Map) {
+        // oxlint-disable-next-line no-await-in-loop
+        await removeArchived(result, hosts, signal);
+      }
       try {
         // oxlint-disable-next-line no-await-in-loop
         await deps.sleep(intervalMs, signal);

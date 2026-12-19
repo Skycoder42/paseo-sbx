@@ -72,7 +72,8 @@ export interface StartDeps {
  * `sbx env create --clone`. Returns once the terminal is open; a watcher started in the
  * background logs how it ended and, after exit code 0, adds the sandbox as a host and creates its
  * workspace. Once the sandbox is ready, the terminal closes itself and the plugin archives its own
- * workspace in the main checkout if nothing else uses it. The plugin never removes a sandbox.
+ * workspace in the main checkout if nothing else uses it. Starting never removes a sandbox; only
+ * the archive watch does, after its workspace was archived (M17).
  * Never throws.
  *
  * Reports each step to `deps.operations`. A start that ends before the terminal is open leaves no

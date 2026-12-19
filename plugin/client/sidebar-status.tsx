@@ -1,6 +1,7 @@
 import type { PluginTerminalSnapshot, PluginTheme } from "@getpaseo/plugin";
 import {
   type PluginSidebarItemProps,
+  useHosts,
   usePaseo,
   useRpc,
   useSubscription,
@@ -18,11 +19,19 @@ import {
   pickDisplayed,
   rowAction,
 } from "../shared/operations";
+import {
+  describeHostToRemove,
+  hostsToRemove,
+  type RemovedHost,
+  removedHostsEvents,
+} from "../shared/removed-hosts";
+import { openHostSettings } from "./host-settings-screen";
 import { OPEN_WORKSPACE_SCREEN } from "./open-workspace-screen";
 import { takeTerminalJump, usePendingTerminalJump } from "./terminal-jump";
 
 const SUBSCRIPTION_INPUT = {};
 const NO_OPERATIONS: readonly Operation[] = [];
+const NO_REMOVED_HOSTS: readonly RemovedHost[] = [];
 const ICON_SIZE = 16;
 
 /**
@@ -33,7 +42,8 @@ const JUMP_DELAY_MS = 1000;
 
 /**
  * The status row at the bottom of the sidebar: the plugin's current sandbox start, or "SBX ready".
- * A press goes where the shown operation can be looked at; see `rowAction`.
+ * A press goes where the shown operation can be looked at; see `rowAction`. Above it, a warning
+ * row for each removed sandbox host this app still lists.
  */
 export function SidebarStatus({ theme, host, openScreen }: PluginSidebarItemProps) {
   const [operations, setOperations] = useState(NO_OPERATIONS);
@@ -96,13 +106,50 @@ export function SidebarStatus({ theme, host, openScreen }: PluginSidebarItemProp
   );
 
   return (
-    <SidebarRow
-      icon={SANDBOX_ICON}
-      label={describeOperation(shown)}
-      onPress={onPress}
-      trailing={trailing}
-    />
+    <>
+      <HostsToRemove theme={theme} />
+      <SidebarRow
+        id="status"
+        icon={SANDBOX_ICON}
+        label={describeOperation(shown)}
+        onPress={onPress}
+        trailing={trailing}
+      />
+    </>
   );
+}
+
+/**
+ * A warning row for each sandbox host the plugin removed from the daemon that this app still
+ * lists (Paseo bug #8862). A press opens Settings → Hosts; once the user removed the host there,
+ * the row goes away.
+ */
+function HostsToRemove({ theme }: { theme: PluginTheme }) {
+  const [removed, setRemoved] = useState(NO_REMOVED_HOSTS);
+  useSubscription(removedHostsEvents, SUBSCRIPTION_INPUT, (event) => setRemoved(event.hosts));
+  const appHosts = useHosts();
+  const toRemove = useMemo(
+    () => hostsToRemove(removed, new Set(appHosts.map((host) => host.serverId))),
+    [removed, appHosts],
+  );
+  const warning = useMemo(
+    () => (
+      <View accessible accessibilityLabel="Host kept by Paseo, remove it in Settings → Hosts">
+        <Icon name="TriangleAlert" size={ICON_SIZE} color={theme.colors.statusWarning} />
+      </View>
+    ),
+    [theme],
+  );
+  return toRemove.map((host) => (
+    <SidebarRow
+      key={host.serverId}
+      id={`remove-${host.serverId}`}
+      icon="ServerOff"
+      label={describeHostToRemove(host)}
+      onPress={openHostSettings}
+      trailing={warning}
+    />
+  ));
 }
 
 /**

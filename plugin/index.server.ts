@@ -4,16 +4,25 @@ import { join } from "node:path";
 import { execCommand, type PluginServerContext } from "@getpaseo/plugin/server";
 import { listSandboxes, listSandboxHosts, readSandbox } from "./server/archive-probe";
 import { createArchiveWatch } from "./server/archive-watch";
+import {
+  checkClone,
+  fetchSandbox,
+  hasCommit,
+  hasSandboxRemote,
+  removeSandbox,
+} from "./server/removal-probe";
 import { listAgentEntries } from "./server/cleanup";
 import { git } from "./server/git";
 import { probeSandboxDaemon } from "./server/host";
 import { busySandboxes, createOperationStore } from "./server/operations";
 import { runPreflight } from "./server/preflight";
+import { createRemovedHostStore, fileAt, removedHostsFile } from "./server/removed-hosts";
 import { createOnHost } from "./server/sandbox-workspace";
 import { runStart, sleep } from "./server/start";
 import { getToolVersions } from "./server/tool-versions";
 import { dismissOperationRpc, operationsEvents } from "./shared/operations";
 import { preflightRpc } from "./shared/preflight";
+import { removedHostsEvents } from "./shared/removed-hosts";
 import { startRpc } from "./shared/sandbox";
 import { toolVersionsRpc } from "./shared/tool-versions";
 
@@ -23,13 +32,27 @@ export default function contribute(server: PluginServerContext) {
   const stopped = new AbortController();
   // The running sandbox starts for the sidebar row; lost when the plugin stops (approach A).
   const operations = createOperationStore();
-  // Logs when a sandbox workspace gets archived, while a sidebar keeps `operationsEvents` open.
+  // Sandbox hosts removed from the daemon that the app may still list (Paseo bug #8862).
+  const removedHosts = createRemovedHostStore(fileAt(removedHostsFile()), (message) =>
+    console.error(`paseo-sbx: ${message}`),
+  );
+  // Logs when a sandbox workspace gets archived and then removes the sandbox and its host, while a
+  // sidebar keeps `operationsEvents` open.
   const archiveWatch = createArchiveWatch(
     {
       listSandboxHosts: (hosts) => listSandboxHosts(hosts),
       listSandboxes: () => listSandboxes(),
       readSandbox: (name) => readSandbox(name),
       busySandboxes: () => busySandboxes(operations.snapshot()),
+      removal: {
+        hasSandboxRemote: (cwd, name) => hasSandboxRemote(cwd, name),
+        checkClone: (name, cwd) => checkClone(name, cwd),
+        fetchSandbox: (cwd, name) => fetchSandbox(cwd, name),
+        hasCommit: (cwd, commit) => hasCommit(cwd, commit),
+        removeSandbox: (cwd, name) => removeSandbox(cwd, name),
+      },
+      notify: (notification) => server.notifications.send(notification),
+      hostRemoved: (host) => removedHosts.add({ ...host, removedAt: new Date().toISOString() }),
       log: (message) => console.log(`paseo-sbx: archive-watch ${message}`),
       sleep,
     },
@@ -43,6 +66,10 @@ export default function contribute(server: PluginServerContext) {
     const stop = operations.watch((list) => push({ operations: list }));
     signal.addEventListener("abort", stop, { once: true });
     archiveWatch.attach(paseo.hosts, signal);
+  });
+  server.handle(removedHostsEvents, (_input, { push, signal }) => {
+    const stop = removedHosts.watch((hosts) => push({ hosts: [...hosts] }));
+    signal.addEventListener("abort", stop, { once: true });
   });
   server.handle(dismissOperationRpc, ({ id }) => ({ dismissed: operations.dismiss(id) }));
   server.handle(startRpc, (input, context) =>
