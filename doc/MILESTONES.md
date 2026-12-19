@@ -926,6 +926,8 @@ Host mit Sandbox-Markierung, dessen Sandbox laut erfolgreichem `sbx ls` nicht me
 existiert, wird ausgetragen. Sandboxes, die das Plugin gerade erstellt, sind
 ausgenommen.
 
+Umsetzung: [Plan](plans/2026-12-19-verwaiste-hosts.md).
+
 **Abnahme:**
 
 1. `sbx rm --force <name>` von Hand → der Host verschwindet nach dem nächsten
@@ -1085,6 +1087,7 @@ denselben Regeln geschnitten.
 | Weitere Editoren | E2, K3 | Aktion aus M19 für die in M19 als machbar festgehaltenen Editoren. |
 | Skripte mit dauerhaftem Port | T2, K4 | Ein Dev-Server-Skript in der Sandbox ist vom Mac aus über den Link in der App erreichbar. |
 | Reparatur bei Versionsabweichung | H5 | Aus der Meldung in M20 heraus startet ein Agent in einem lokalen Worktree, der die sbx-env anhebt. |
+| Rückbau Workaround #8862 | H3 | Sobald Paseo [#8862](https://github.com/getpaseo/paseo/issues/8862) behebt (PR #8863): Host-Hinweis in den Benachrichtigungen, Warnzeile, Screen `host-settings` und Merkliste aus M17 entfernen; die App trägt ausgetragene Hosts dann selbst aus. |
 | Automatischer Sprung in den neuen Workspace | P2 | Nach dem Anlegen öffnet die App den SBX-Workspace ohne Klick. Mit einem Klick auf die Sidebar-Zeile geht es seit M14.5; offen ist nur der automatische Sprung, z. B. über den Sprung-Screen aus M14.5, solange die Nutzerin noch im Workspace mit dem Terminal ist. |
 | Status übersteht Plugin-Neustart | M14.5 | Die Vorgänge der Sidebar-Zeile landen in einer Datei (Ansatz B) oder in Workspace-Metadaten (B′). Nach einem Plugin-Reload zeigt die Zeile einen unterbrochenen Vorgang als `failed` mit dem Weg zum Aufräumen. Ansätze: [Plan, Neustart und verlorener Zustand](plans/2026-12-04-status-in-der-sidebar.md#neustart-und-verlorener-zustand). |
 
