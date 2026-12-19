@@ -2,7 +2,8 @@ import { defineSubscription } from "@getpaseo/plugin";
 import { z } from "zod";
 
 /**
- * A sandbox host the plugin removed from the daemon (M17). The app keeps such a host in its own
+ * A sandbox host the plugin removed from the daemon, with its sandbox (M17) or after the sandbox
+ * was gone (M18). The app keeps such a host in its own
  * host list (Paseo bug #8862) until the user removes it in Settings → Hosts.
  */
 export const removedHostSchema = z.object({
@@ -19,7 +20,7 @@ export const removedHostsEvents = defineSubscription({
   event: z.object({ hosts: z.array(removedHostSchema) }),
 });
 
-/** The plugin screen that opens the host settings; target of the "Sandbox removed" notification. */
+/** The plugin screen that opens the host settings; target of the notifications on a removed host. */
 export const HOST_SETTINGS_SCREEN = "host-settings";
 
 /**

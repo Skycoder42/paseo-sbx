@@ -60,7 +60,7 @@ Alle Abnahmen nutzen dieselbe Umgebung, damit Ergebnisse vergleichbar bleiben.
 | M15 ✅ | Neustart | Nach einem Neustart von Mac oder Paseo ist der SBX-Workspace ohne Handgriff wieder nutzbar. | S6, H3 |
 | M16 ✅ | Archivieren erkennen | Das Plugin auf dem Mac bemerkt, dass ein SBX-Workspace archiviert wurde, und protokolliert es. | P3 |
 | M17 ✅ | Sandbox entfernen | Beim Archivieren werden Commits gesichert, Sandbox und Host entfernt. | P3, S7, H3 |
-| M18 | Verwaiste Hosts aufräumen | Hosts, deren Sandbox nicht mehr existiert, verschwinden automatisch. | H3 |
+| M18 ✅ | Verwaiste Hosts aufräumen | Hosts, deren Sandbox nicht mehr existiert, verschwinden automatisch. | H3 |
 | **Phase E – Pflicht-Features** ||||
 | M19 | In VS Code öffnen | Eine Aktion öffnet den SBX-Workspace in VS Code. | K2 |
 | M20 | Versionsabgleich | Passt die Paseo-Version des Kits nicht, bricht das Anlegen mit klarer Meldung ab. | H5 |
@@ -916,7 +916,7 @@ Benachrichtigung, nach dem Commit im nächsten Durchlauf `removed`. Beobachtunge
 
 **Nicht enthalten:** Aufräumen von Hosts ohne Archivieren.
 
-### M18 – Verwaiste Hosts aufräumen
+### M18 – Verwaiste Hosts aufräumen ✅
 
 **Ziel:** Hosts, die zu keiner Sandbox mehr gehören, bleiben nicht als tote
 Einträge in der App.
@@ -936,6 +936,20 @@ Umsetzung: [Plan](plans/2026-12-19-verwaiste-hosts.md).
 3. Während M12–M14 laufen, wird der neue Host nicht ausgetragen.
 4. Hosts ohne Sandbox-Markierung werden nie angefasst.
 5. Unit-Tests für die Entscheidungslogik.
+
+**Ergebnis (2026-12-19):** Abnahme 1–5 bestanden, 1 mit derselben Einschränkung
+wie M17. Ist ein offline Host in zwei Durchläufen hintereinander `gone`, trägt das
+Plugin ihn aus. Vor `sbx ls` prüft der Abgleich `sbx daemon status --json`; läuft
+der sbx-Daemon nicht, entfällt `sbx ls`, und alle Hosts sind `unreachable`.
+Beobachtungen:
+
+- Zu 1: Die App behält den ausgetragenen Host (Paseo-Bug #8862, siehe M17). Das
+  Plugin meldet ihn wie in M17 per Benachrichtigung „Sandbox host removed“ und
+  Warnzeile; ein Klick öffnet Settings → Hosts.
+- Zu 2: `sbx ls` startet einen gestoppten sbx-Daemon selbst, `sbx daemon status`
+  nicht. Seit M18 bleibt der sbx-Daemon deshalb gestoppt, statt dass der
+  Abgleich ihn startet (vorher M16, Abnahme 2). `sbx` hängt nicht von Docker
+  Desktop ab.
 
 **Nicht enthalten:** Sonderfall „offline, aber Sandbox vorhanden“. Er wird nur
 protokolliert.

@@ -6,6 +6,7 @@
 import { execCommand } from "@getpaseo/plugin/server";
 import {
   type HostList,
+  parseDaemonStatus,
   parseRemoteOutput,
   parseSandboxList,
   type RemoteRead,
@@ -45,10 +46,35 @@ export async function listSandboxHosts(
 }
 
 /**
- * The sandboxes and their status from `sbx ls --json`. Starts a stopped sbx daemon on its own
- * (up to 8 s, spike V7), but never a sandbox.
+ * Why the sbx daemon cannot be trusted for a list right now, or `null` when it runs. Unlike
+ * `sbx ls`, `sbx daemon status` does not start a stopped daemon (M18, Task 1).
+ */
+async function daemonNotRunning(run: RunCommand): Promise<string | null> {
+  let stdout: string;
+  try {
+    ({ stdout } = await run("sbx", ["daemon", "status", "--json"], {
+      timeout: COMMAND_TIMEOUT_MS,
+    }));
+  } catch (error) {
+    return describeFailure("sbx daemon status", error).message;
+  }
+  const status = parseDaemonStatus(stdout);
+  if (status === null) {
+    return "sbx daemon status returned no readable status";
+  }
+  return status.running ? null : `sbx daemon ${status.status}`;
+}
+
+/**
+ * The sandboxes and their status from `sbx ls --json`, only while the sbx daemon runs: `sbx ls`
+ * would start a stopped daemon (spike V7), and a list from a daemon that just started must not
+ * decide that a sandbox is gone (M18). Never starts a sandbox.
  */
 export async function listSandboxes(run: RunCommand = execCommand): Promise<SandboxList> {
+  const notRunning = await daemonNotRunning(run);
+  if (notRunning !== null) {
+    return { ok: false, reason: notRunning };
+  }
   let stdout: string;
   try {
     ({ stdout } = await run("sbx", ["ls", "--json"], { timeout: COMMAND_TIMEOUT_MS }));

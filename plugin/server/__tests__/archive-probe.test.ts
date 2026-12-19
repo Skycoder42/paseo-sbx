@@ -55,36 +55,81 @@ describe("listSandboxHosts", () => {
   });
 });
 
+const RUNNING = '{"status": "running", "socket": "/s/sandboxd.sock", "logs": "/s/daemon.log"}';
+const STOPPED = '{"status": "stopped", "socket": "/s/sandboxd.sock"}';
+
+/** Answers `sbx daemon status` with `daemon` and `sbx ls` with `ls`. */
+function sbx(daemon: RunCommand, ls: RunCommand): RunCommand {
+  return (command, args, options) =>
+    args[0] === "daemon" ? daemon(command, args, options) : ls(command, args, options);
+}
+
 describe("listSandboxes", () => {
-  it("runs sbx ls --json with a timeout and maps the status", async () => {
-    const run = vi.fn<RunCommand>(answering('[{"name":"a","status":"running"}]'));
+  it("asks the daemon status first, then runs sbx ls --json, both with a timeout", async () => {
+    const run = vi.fn<RunCommand>(
+      sbx(answering(RUNNING), answering('[{"name":"a","status":"running"}]')),
+    );
     expect(await listSandboxes(run)).toEqual({ ok: true, status: new Map([["a", "running"]]) });
-    expect(run).toHaveBeenCalledWith("sbx", ["ls", "--json"], { timeout: COMMAND_TIMEOUT_MS });
+    expect(run.mock.calls).toEqual([
+      ["sbx", ["daemon", "status", "--json"], { timeout: COMMAND_TIMEOUT_MS }],
+      ["sbx", ["ls", "--json"], { timeout: COMMAND_TIMEOUT_MS }],
+    ]);
   });
 
-  it("fails on output that is no JSON array", async () => {
-    expect(await listSandboxes(answering("No sandboxes found."))).toEqual({
+  it.each([
+    ["a stopped daemon", answering(STOPPED), "sbx daemon stopped"],
+    ["an unknown status", answering('{"status": "starting"}'), "sbx daemon starting"],
+    ["no JSON", answering("Daemon is running"), "sbx daemon status returned no readable status"],
+    ["empty output", answering(""), "sbx daemon status returned no readable status"],
+    ["a JSON array", answering("[]"), "sbx daemon status returned no readable status"],
+    [
+      "no string status",
+      answering('{"status": 1}'),
+      "sbx daemon status returned no readable status",
+    ],
+    [
+      "a non-zero exit",
+      failing({ code: 1, stderr: "ERROR: no socket\n" }),
+      "sbx daemon status failed with exit code 1: ERROR: no socket",
+    ],
+    [
+      "a timeout",
+      failing({ killed: true, signal: "SIGTERM" }),
+      "sbx daemon status did not answer within 10 s",
+    ],
+  ])("never runs sbx ls for %s", async (_case, daemon, reason) => {
+    const ls = vi.fn<RunCommand>(answering("[]"));
+    expect(await listSandboxes(sbx(daemon, ls))).toEqual({ ok: false, reason });
+    expect(ls).not.toHaveBeenCalled();
+  });
+
+  it("fails when sbx is missing", async () => {
+    const result = await listSandboxes(failing({ code: "ENOENT" }));
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.reason).toMatch(/^sbx daemon status was not found on PATH/);
+  });
+
+  it("fails on sbx ls output that is no JSON array", async () => {
+    expect(await listSandboxes(sbx(answering(RUNNING), answering("No sandboxes found.")))).toEqual({
       ok: false,
       reason: "sbx ls returned no JSON array",
     });
   });
 
-  it("fails with the first stderr line on a non-zero exit", async () => {
-    const run = failing({ code: 1, stderr: "\nERROR: not logged in\nmore" });
+  it("fails with the first stderr line on a non-zero exit of sbx ls", async () => {
+    const run = sbx(
+      answering(RUNNING),
+      failing({ code: 1, stderr: "\nERROR: not logged in\nmore" }),
+    );
     expect(await listSandboxes(run)).toEqual({
       ok: false,
       reason: "sbx ls failed with exit code 1: ERROR: not logged in",
     });
   });
 
-  it("fails when sbx is missing", async () => {
-    const result = await listSandboxes(failing({ code: "ENOENT" }));
-    expect(result.ok).toBe(false);
-    expect(!result.ok && result.reason).toMatch(/^sbx ls was not found on PATH/);
-  });
-
-  it("fails on a timeout", async () => {
-    expect(await listSandboxes(failing({ killed: true, signal: "SIGTERM" }))).toEqual({
+  it("fails on a timeout of sbx ls", async () => {
+    const run = sbx(answering(RUNNING), failing({ killed: true, signal: "SIGTERM" }));
+    expect(await listSandboxes(run)).toEqual({
       ok: false,
       reason: "sbx ls did not answer within 10 s",
     });

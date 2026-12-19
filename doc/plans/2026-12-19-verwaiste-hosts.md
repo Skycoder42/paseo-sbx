@@ -38,7 +38,7 @@ Plugin ihn auch hier per Benachrichtigung und Warnzeile.
 - Keine Commits, kein Staging, keine Branch-Wechsel durch den Agenten. Die
   Commit-Schritte macht der Nutzer.
 - Kein Umweg über die `paseo`-CLI oder Dateien im Paseo-Home, wo das SDK reicht.
-- `sbx`, `paseo`, `ssh`, `docker`, `dev:reload` und `dev:logs` führt der Nutzer
+- `sbx`, `paseo`, `ssh`, `dev:reload` und `dev:logs` führt der Nutzer
   aus, nicht der Agent.
 - Das Plugin trägt einen Host **nur** nach dem Zustand `gone` aus, nie nach
   `unreachable`, `stopped`, `state-lost`, `creating` oder `active`. Schlägt
@@ -56,7 +56,7 @@ Plugin ihn auch hier per Benachrichtigung und Warnzeile.
 | Auslöser | Ein Host ist in **zwei aufeinanderfolgenden** Durchläufen `gone`. Ein einzelner Durchlauf genügt nicht, damit ein kurzer Aussetzer von `sbx ls` (z. B. beim Neustart des sbx-Daemons) keinen Host kostet. Das Gedächtnis liegt wie in M16 im Prozess; nach einem Plugin-Neustart braucht es wieder zwei Durchläufe (rund 60 s). |
 | Host-Status | Nur ein Host, der nicht `online` ist. Ist er trotz fehlender Sandbox `online`, wartet das Plugin (kein Log über das `gone` hinaus); Paseo bemerkt das Ende der Verbindung im nächsten Durchlauf. |
 | Entstehende Sandboxes | `gone` setzt schon voraus, dass keine Operation läuft (`creating` geht vor, M16 Zeile 1). Der Host entsteht erst nach erfolgreichem `sbx create` (`start.ts`, Phase `connect`), es gibt also keinen Host vor seiner Sandbox. |
-| sbx-Daemon | Vor `sbx ls` prüft `sbx daemon status --json`, ob der sbx-Daemon läuft. Läuft er nicht, scheitert die Abfrage oder ist die Antwort unlesbar, wird kein `sbx ls` ausgeführt, und `listSandboxes` liefert `{ ok: false }` mit Grund (`sbx daemon <status>`). Damit vertraut das Plugin nie einer Liste von einem sbx, dessen Daemon nicht läuft. Exit-Code von `sbx ls` ungleich 0 → ebenfalls `{ ok: false }` (bisher schon so, `execCommand` wirft). Feldnamen und Werte der Ausgabe klärt [Task 1](#task-1-sbx-daemon-status-und-sbx-ls-ohne-docker-prüfen). |
+| sbx-Daemon | Vor `sbx ls` prüft `sbx daemon status --json`, ob der sbx-Daemon läuft. Läuft er nicht, scheitert die Abfrage oder ist die Antwort unlesbar, wird kein `sbx ls` ausgeführt, und `listSandboxes` liefert `{ ok: false }` mit Grund (`sbx daemon <status>`). Damit vertraut das Plugin nie einer Liste von einem sbx, dessen Daemon nicht läuft. Exit-Code von `sbx ls` ungleich 0 → ebenfalls `{ ok: false }` (bisher schon so, `execCommand` wirft). „Läuft“ heißt `"status": "running"` ([Task 1](#ergebnis-task-1)). |
 | Folge für M16 | Bisher startete `sbx ls` einen gestoppten sbx-Daemon von selbst, die Sandboxes standen danach als `stopped` im Log (M16, Abnahme 2). Jetzt bleibt der Daemon gestoppt, und alle Hosts stehen als `unreachable (sbx daemon …)`. In beiden Fällen handelt das Plugin nicht. |
 | Austragen | `hosts.remove(registrationId)` aus dem Kontext der Subscription. Dafür bekommt `gone` `registrationId`, `serverId` und `hostStatus` des Hosts. `describeState` bleibt unverändert (`<name>: gone`). |
 | Reihenfolge | Erst `report`, dann `removeArchived` (M17), dann die verwaisten Hosts, einer nach dem anderen. Nach `signal` startet kein weiterer Schritt. |
@@ -97,29 +97,41 @@ Für einen Host im Zustand `gone`, die erste zutreffende Zeile gilt:
 
 ## Umsetzung
 
-### Task 1: `sbx daemon status` und `sbx ls` ohne Docker prüfen
+### Task 1: `sbx daemon status` und `sbx ls` prüfen
 
 Offen: das JSON-Format von `sbx daemon status --json`, ob der Befehl einen
-gestoppten sbx-Daemon startet, und welche Exit-Codes `sbx ls --json` liefert, wenn
-Docker Desktop oder der sbx-Daemon nicht läuft (H3).
+gestoppten sbx-Daemon startet, und wie sich `sbx ls --json` bei gestopptem
+Daemon verhält (H3).
 
-- [ ] Nutzer: Alles läuft, mindestens eine Sandbox aktiv:
+- [x] Nutzer: Alles läuft, mindestens eine Sandbox aktiv:
   `sbx daemon status --json; echo "exit $?"` → Ausgabe an den Agenten.
-- [ ] Nutzer: `sbx daemon stop`, dann zweimal hintereinander
+- [x] Nutzer: `sbx daemon stop`, dann zweimal hintereinander
   `sbx daemon status --json; echo "exit $?"` (läuft der Daemon nach dem ersten
   Aufruf wieder?), danach `sbx ls --json; echo "exit $?"` → Ausgaben an den
   Agenten.
-- [ ] Nutzer: Docker Desktop beenden, dann `sbx daemon status --json; echo "exit $?"`
-  und `sbx ls --json; echo "exit $?"` → Ausgaben an den Agenten. Danach Docker
-  wieder starten.
-- [ ] Agent: Ergebnis unten festhalten, Parser und Bedingung „läuft“ festlegen.
-  Startet `sbx daemon status` den Daemon, ist die Abfrage trotzdem brauchbar,
-  solange sie „läuft nicht“ meldet, bevor sie ihn startet; sonst mit dem Nutzer
-  einen anderen Weg klären. Bei einem Befund H3 ergänzen.
+- [x] Agent: Ergebnis unten festhalten, Parser und Bedingung „läuft“ festlegen,
+  H3 ergänzen.
 
 #### Ergebnis Task 1
 
-*(offen)*
+**2026-12-19, sbx v0.56.0:**
+
+- **Format:** `sbx daemon status --json` gibt ein Objekt mit `status`, `socket`
+  und, nur bei laufendem Daemon, `logs` aus. Laufend: `"status": "running"`,
+  gestoppt: `"status": "stopped"`, beide Male Exit 0.
+- **Kein Start:** Zwei Aufrufe nacheinander melden beide `stopped`, die Abfrage
+  startet den Daemon also nicht.
+- **`sbx ls` startet den Daemon:** Bei gestopptem Daemon gibt `sbx ls --json`
+  `✓ started daemon (7s)` aus und danach die vollständige Liste. Das bestätigt
+  M16 (Spike V7). Mit der Vorprüfung ruft das Plugin `sbx ls` in diesem Fall gar
+  nicht erst auf.
+- **Docker Desktop:** `sbx` hängt nicht von Docker Desktop ab (eigene MicroVMs),
+  ein Beenden von Docker Desktop hat keine Auswirkung. Der Fall entfällt; die
+  Annahme in H3 („Läuft Docker Desktop oder …“) ist korrigiert.
+- **Festlegung:** `parseDaemonStatus` liest nur `status`. `running` → läuft,
+  jeder andere String → läuft nicht (mit diesem Wert als Grund), kein Objekt oder
+  kein String-`status` → unlesbar. Ein Exit-Code ungleich 0 gilt wie bei
+  `sbx ls` als gescheitert.
 
 ### Task 2: Entscheidung und Texte
 
@@ -127,41 +139,46 @@ Docker Desktop oder der sbx-Daemon nicht läuft (H3).
 `server/__tests__/orphan-hosts.test.ts` (neu), `server/archive-watch.ts`,
 `server/__tests__/archive-watch.test.ts`
 
-- [ ] `SandboxState` `gone` bekommt `registrationId`, `serverId` und `hostStatus`;
+- [x] `SandboxState` `gone` bekommt `registrationId`, `serverId` und `hostStatus`;
   `classifyLocal` und die Tests anpassen. `describeState` bleibt bei
   `<name>: gone`.
-- [ ] `selectOrphans(result, previouslyGone): OrphanHost[]` nach Zeilen 1–2 der
-  Tabelle.
-- [ ] `parseDaemonStatus(stdout): { running: true } | { running: false; status: string } | null`
-  nach dem Ergebnis von Task 1.
-- [ ] `listSandboxes` (`server/archive-probe.ts`): erst `sbx daemon status --json`,
+- [x] `selectOrphans(result, previouslyGone): OrphanHost[]` nach Zeilen 1–2 der
+  Tabelle. *Umgesetzt:* dazu `goneSandboxes(result)` für das Gedächtnis des
+  nächsten Durchlaufs.
+- [x] `parseDaemonStatus(stdout): { running: true } | { running: false; status: string } | null`
+  nach dem Ergebnis von Task 1. *Umgesetzt* in `server/archive-watch.ts` neben
+  `parseSandboxList`.
+- [x] `listSandboxes` (`server/archive-probe.ts`): erst `sbx daemon status --json`,
   nur bei `running` dann `sbx ls --json`. Sonst `{ ok: false }` mit
   `sbx daemon <status>`, `sbx daemon status returned no readable status` oder
   dem Text von `describeFailure("sbx daemon status", …)`. Kommentar zu
   „startet einen gestoppten sbx-Daemon“ anpassen.
-- [ ] `describeOrphanRemoval(name, outcome): { log; notification | null }`.
-- [ ] Tests: jede Zeile der Tabelle, `gone` → anderer Zustand → `gone`, Host
+- [x] `describeOrphanRemoval(name, outcome): { log; notification | null }`.
+- [x] Tests: jede Zeile der Tabelle, `gone` → anderer Zustand → `gone`, Host
   ohne `serverId`; Parser mit den Ausgaben aus Task 1, leer und kaputt;
   `listSandboxes` mit Fake-`RunCommand`: Daemon läuft → genau zwei Aufrufe in
   dieser Reihenfolge; läuft nicht, unlesbar, Startfehler, Timeout → kein
   `sbx ls`; `sbx ls` mit Exit-Code ungleich 0 → `{ ok: false }`.
-- [ ] `npm run check`
+- [x] `npm run check`
 
 ### Task 3: Schleife und Einbinden
 
 **Dateien:** `server/archive-watch.ts`, `index.server.ts`, Tests
 
-- [ ] Gedächtnis je Sandbox: „im letzten Durchlauf `gone`“ und die Logzeile des
+- [x] Gedächtnis je Sandbox: „im letzten Durchlauf `gone`“ und die Logzeile des
   letzten Ergebnisses. Ein Host, der im Durchlauf fehlt, streicht beides.
-- [ ] Nach `removeArchived`: `removeOrphans(result, hosts, signal)` nach der
+- [x] Nach `removeArchived`: `removeOrphans(result, hosts, signal)` nach der
   Tabelle, nacheinander, Abbruch nach `signal`. Nach `removed` `hostRemoved`
   (nur mit `serverId`) und `notify` mit `open` auf `host-settings`.
-- [ ] Ein Durchlauf, der als Ganzes scheitert (`{ failed }`), lässt das Gedächtnis
+  *Umgesetzt:* Auch die Benachrichtigung gibt es nur mit `serverId`, wie in den
+  Festlegungen („nichts zu melden außer dem Log“). Merken und Benachrichtigen
+  teilen sich die Hilfsfunktionen mit M17 (`rememberRemovedHost`, `send`).
+- [x] Ein Durchlauf, der als Ganzes scheitert (`{ failed }`), lässt das Gedächtnis
   unverändert: Er zählt weder als `gone` noch als „nicht `gone`“.
-- [ ] `index.server.ts`: keine neuen Abhängigkeiten nötig; Kommentar zum Abgleich
+- [x] `index.server.ts`: keine neuen Abhängigkeiten nötig; Kommentar zum Abgleich
   um M18 ergänzen. Kommentar zu `hostRemoved` in `ArchiveWatchDeps` und
   `shared/removed-hosts.ts` erwähnt M18.
-- [ ] Tests mit Fake-Deps:
+- [x] Tests mit Fake-Deps:
   - kein `remove` für `active`, `stopped`, `unreachable`, `state-lost`,
     `creating`, `archived` (das bleibt M17),
   - erster Durchlauf `gone` → kein `remove`, zweiter → `remove`, Log,
@@ -170,8 +187,8 @@ Docker Desktop oder der sbx-Daemon nicht läuft (H3).
     keine zweite Zeile; nächster Durchlauf erfolgreich → `removed`,
   - Abbruch nach dem ersten von zwei verwaisten Hosts,
   - gescheiterter Durchlauf zwischen zwei `gone` zählt nicht als Unterbrechung.
-- [ ] `npm run check`
-- [ ] Nutzer: `npm run dev:reload`, `npm run dev:logs`.
+- [x] `npm run check`
+- [x] Nutzer: `npm run dev:reload`, `npm run dev:logs`.
 
 ## Abnahme
 
@@ -185,9 +202,9 @@ SBX-Workspaces A und B über das Plugin anlegen. Das Log zeigt `npm run dev:logs
    Nach dem Entfernen dort sind Host, Workspace-Eintrag und Warnzeile
    verschwunden, auch nach einem Neustart der App. *(M18, 1; geändert wegen
    #8862)*
-2. `sbx daemon stop`, dann Docker Desktop beenden → im Log alle Hosts
-   `unreachable (sbx daemon …)`, kein `sbx ls` startet den Daemon, kein Host wird
-   ausgetragen. *(M18, 2)*
+2. `sbx daemon stop` → im Log alle Hosts `unreachable (sbx daemon stopped)`,
+   `sbx daemon status --json` meldet auch nach mehreren Durchläufen `stopped`
+   (kein `sbx ls` hat ihn gestartet), kein Host wird ausgetragen. *(M18, 2)*
 3. Während ein neuer SBX-Workspace angelegt wird (M12–M14), wird sein Host nicht
    ausgetragen; er steht als `creating`, danach `active`. *(M18, 3)*
 4. Ein Host ohne Sandbox-Markierung (z. B. ein anderer Rechner) bleibt in

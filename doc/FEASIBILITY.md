@@ -765,7 +765,10 @@ Was dafür spricht:
 
 Worauf zu achten ist:
 
-- **„Nicht erreichbar“ ist nicht „weg“.** Läuft Docker Desktop oder der
+- **„Nicht erreichbar“ ist nicht „weg“.** *(Korrigiert 2026-12-19: `sbx` hängt
+  nicht von Docker Desktop ab; maßgeblich ist der sbx-Daemon, siehe Plan M18,
+  Task 1. `sbx daemon status --json` meldet `running`/`stopped`, ohne den Daemon
+  zu starten.)* Läuft Docker Desktop oder der
   sbx-Daemon nicht, sind alle Sandbox-Hosts offline, und `sbx ls` schlägt fehl oder
   liefert vielleicht eine leere Liste. Dann darf das Plugin nichts aufräumen.
   Entfernen sollte es nur, wenn `sbx ls` erfolgreich lief und die Sandbox fehlt.

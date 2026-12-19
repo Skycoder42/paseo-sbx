@@ -8,6 +8,7 @@ import {
   describeState,
   type HostList,
   parseRemoteOutput,
+  parseDaemonStatus,
   parseSandboxList,
   reconcile,
   type RemoteRead,
@@ -21,6 +22,13 @@ import type { CloneCheck, Presence } from "../sandbox-removal";
 const NAME = "my-app-main-k3f9";
 const HOST: SandboxHost = {
   sandboxName: NAME,
+  registrationId: "reg_1",
+  serverId: "srv_1",
+  hostStatus: "online",
+};
+/** The state of `HOST` once its sandbox is gone. */
+const GONE: SandboxState = {
+  kind: "gone",
   registrationId: "reg_1",
   serverId: "srv_1",
   hostStatus: "online",
@@ -60,7 +68,7 @@ describe("decision table", () => {
       list: { ok: false, reason: "sbx ls failed with exit code 1: not logged in" },
       expected: { kind: "unreachable", reason: "sbx ls failed with exit code 1: not logged in" },
     },
-    { row: "3 gone", list: { ok: true, status: new Map() }, expected: { kind: "gone" } },
+    { row: "3 gone", list: { ok: true, status: new Map() }, expected: GONE },
     {
       row: "4 stopped",
       list: { ok: true, status: new Map([[NAME, "stopped"]]) },
@@ -310,6 +318,26 @@ describe("parseSandboxList", () => {
   });
 });
 
+describe("parseDaemonStatus", () => {
+  it("reads running and any other status", () => {
+    expect(parseDaemonStatus('{"status": "running", "socket": "/s", "logs": "/l"}')).toEqual({
+      running: true,
+    });
+    expect(parseDaemonStatus('{"status": "stopped", "socket": "/s"}')).toEqual({
+      running: false,
+      status: "stopped",
+    });
+  });
+
+  it("returns null without a string status", () => {
+    expect(parseDaemonStatus("")).toBeNull();
+    expect(parseDaemonStatus("{")).toBeNull();
+    expect(parseDaemonStatus('[{"status": "running"}]')).toBeNull();
+    expect(parseDaemonStatus('{"status": true}')).toBeNull();
+    expect(parseDaemonStatus("{}")).toBeNull();
+  });
+});
+
 describe("parseRemoteOutput", () => {
   it("splits the server id from the registry", () => {
     expect(parseRemoteOutput('server-id srv_1\n[{"a":1}]\n')).toEqual({
@@ -342,7 +370,7 @@ describe("describeState", () => {
     ],
     [{ kind: "active", workspaceId: "wks_b" }, `${NAME}: active (wks_b)`],
     [{ kind: "stopped", status: "stopped" }, `${NAME}: stopped (stopped)`],
-    [{ kind: "gone" }, `${NAME}: gone`],
+    [GONE, `${NAME}: gone`],
     [{ kind: "creating" }, `${NAME}: creating`],
     [{ kind: "unreachable", reason: "ssh exit 255: x" }, `${NAME}: unreachable (ssh exit 255: x)`],
     [
@@ -532,7 +560,7 @@ describe("reconcile", () => {
       { list: { ok: true, status: new Map([[NAME, "stopped"]]) } },
       { kind: "stopped", status: "stopped" },
     ],
-    ["gone", { list: { ok: true, status: new Map() } }, { kind: "gone" }],
+    ["gone", { list: { ok: true, status: new Map() } }, GONE],
     ["creating", { busy: new Set([NAME]) }, { kind: "creating" }],
     [
       "running, but its host is offline",
@@ -1231,5 +1259,266 @@ describe("removal in the watch", () => {
     await flush();
 
     expect(fake.logs.slice(1)).toEqual([`${NAME}: kept (uncommitted changes)`, line]);
+  });
+});
+
+describe("orphaned hosts in the watch", () => {
+  const OFFLINE: SandboxHost = { ...HOST, hostStatus: "offline" };
+  const OTHER_OFFLINE: SandboxHost = {
+    sandboxName: OTHER,
+    registrationId: "reg_2",
+    serverId: "srv_2",
+    hostStatus: "offline",
+  };
+  const NO_SANDBOXES: SandboxList = { ok: true, status: new Map() };
+  const HOST_REMOVED = `${NAME}: host removed (sandbox gone)`;
+
+  function goneFake(initial: Partial<FakeState> = {}) {
+    return fakeWatchDeps({
+      hosts: { ok: true, hosts: [OFFLINE] },
+      list: NO_SANDBOXES,
+      ...initial,
+    });
+  }
+
+  it("removes a host gone in two passes in a row, remembers it and notifies", async () => {
+    const fake = goneFake();
+    const removed: string[] = [];
+    const watch = createArchiveWatch(fake.deps, new AbortController().signal);
+
+    watch.attach(hostList(removed), new AbortController().signal);
+    await flush();
+    expect(fake.logs).toEqual([`${NAME}: gone`]);
+    expect(removed).toEqual([]);
+
+    await fake.wake();
+    expect(removed).toEqual(["reg_1"]);
+    expect(fake.logs).toEqual([`${NAME}: gone`, HOST_REMOVED]);
+    expect(fake.removedHosts).toEqual([{ sandboxName: NAME, serverId: "srv_1" }]);
+    expect(fake.notifications).toEqual([
+      {
+        title: "Sandbox host removed",
+        body: `${NAME}: the sandbox no longer exists, so its host was removed. Paseo still lists it; remove it in Settings → Hosts (Paseo bug #8862).`,
+        key: `orphan-${NAME}`,
+        open: { type: "screen", screenId: "host-settings" },
+      },
+    ]);
+    expect(fake.steps).toEqual([]);
+  });
+
+  it.each<[string, Partial<FakeState>]>([
+    ["active", { hosts: { ok: true, hosts: [HOST] }, list: RUNNING }],
+    ["stopped", { list: { ok: true, status: new Map([[NAME, "stopped"]]) } }],
+    ["unreachable", { list: { ok: false, reason: "sbx daemon stopped" } }],
+    [
+      "state-lost",
+      {
+        hosts: { ok: true, hosts: [HOST] },
+        list: RUNNING,
+        remotes: new Map([[NAME, { kind: "no-registry" }]]),
+      },
+    ],
+    ["creating", { busy: new Set([NAME]) }],
+    [
+      "archived",
+      {
+        hosts: { ok: true, hosts: [HOST] },
+        list: RUNNING,
+        remotes: new Map([[NAME, ARCHIVED_REMOTE]]),
+        removal: {
+          remote: { kind: "missing" },
+          clone: { kind: "clean", head: HEAD_COMMIT },
+          fetch: { ok: true },
+          commit: { kind: "present" },
+          remove: { ok: true },
+        },
+      },
+    ],
+    ["gone with an online host", { hosts: { ok: true, hosts: [HOST] } }],
+  ])("never removes the host of a sandbox that is %s", async (_name, initial) => {
+    const fake = goneFake(initial);
+    const removed: string[] = [];
+    const watch = createArchiveWatch(fake.deps, new AbortController().signal);
+
+    watch.attach(hostList(removed), new AbortController().signal);
+    await flush();
+    await fake.wake();
+    await fake.wake();
+
+    expect(removed).toEqual([]);
+    expect(fake.removedHosts).toEqual([]);
+    expect(fake.logs.filter((line) => line.includes("host remov"))).toEqual([]);
+  });
+
+  it("starts over when the sandbox is back in between", async () => {
+    const fake = goneFake();
+    const removed: string[] = [];
+    const watch = createArchiveWatch(fake.deps, new AbortController().signal);
+
+    watch.attach(hostList(removed), new AbortController().signal);
+    await flush();
+    fake.state.list = { ok: true, status: new Map([[NAME, "stopped"]]) };
+    await fake.wake();
+    fake.state.list = NO_SANDBOXES;
+    await fake.wake();
+    expect(removed).toEqual([]);
+
+    await fake.wake();
+    expect(removed).toEqual(["reg_1"]);
+  });
+
+  it("does not count a pass that fails as a whole", async () => {
+    const fake = goneFake();
+    const removed: string[] = [];
+    const watch = createArchiveWatch(fake.deps, new AbortController().signal);
+
+    watch.attach(hostList(removed), new AbortController().signal);
+    await flush();
+    fake.state.hosts = { ok: false, reason: "host list failed: boom" };
+    await fake.wake();
+    expect(removed).toEqual([]);
+
+    fake.state.hosts = { ok: true, hosts: [OFFLINE] };
+    await fake.wake();
+    expect(removed).toEqual(["reg_1"]);
+  });
+
+  it("logs a failed removal once, without notification, and retries it", async () => {
+    const fake = goneFake();
+    const removed: string[] = [];
+    const watch = createArchiveWatch(fake.deps, new AbortController().signal);
+    let fail = true;
+    const hosts: HostList = {
+      ...hostList(removed),
+      remove: (registrationId) => {
+        removed.push(registrationId);
+        return fail ? Promise.reject(new Error("daemon busy")) : Promise.resolve();
+      },
+    };
+
+    watch.attach(hosts, new AbortController().signal);
+    await flush();
+    await fake.wake();
+    await fake.wake();
+    expect(removed).toEqual(["reg_1", "reg_1"]);
+    expect(fake.logs).toEqual([`${NAME}: gone`, `${NAME}: host removal failed (daemon busy)`]);
+    expect(fake.notifications).toEqual([]);
+    expect(fake.removedHosts).toEqual([]);
+
+    fail = false;
+    await fake.wake();
+    expect(fake.logs.slice(2)).toEqual([HOST_REMOVED]);
+    expect(fake.notifications).toHaveLength(1);
+  });
+
+  it("reports a removed host only once while the daemon still lists it", async () => {
+    const fake = goneFake();
+    const watch = createArchiveWatch(fake.deps, new AbortController().signal);
+
+    watch.attach(hostList(), new AbortController().signal);
+    await flush();
+    await fake.wake();
+    await fake.wake();
+
+    expect(fake.logs).toEqual([`${NAME}: gone`, HOST_REMOVED]);
+    expect(fake.notifications).toHaveLength(1);
+  });
+
+  it("forgets the outcome once the host is no longer listed", async () => {
+    const fake = goneFake();
+    const watch = createArchiveWatch(fake.deps, new AbortController().signal);
+
+    watch.attach(hostList(), new AbortController().signal);
+    await flush();
+    await fake.wake();
+    fake.state.hosts = { ok: true, hosts: [] };
+    await fake.wake();
+    fake.state.hosts = { ok: true, hosts: [OFFLINE] };
+    await fake.wake();
+    await fake.wake();
+
+    expect(fake.logs.filter((line) => line === HOST_REMOVED)).toHaveLength(2);
+  });
+
+  it("only logs a removed host the app never knew", async () => {
+    const fake = goneFake({ hosts: { ok: true, hosts: [{ ...OFFLINE, serverId: null }] } });
+    const removed: string[] = [];
+    const watch = createArchiveWatch(fake.deps, new AbortController().signal);
+
+    watch.attach(hostList(removed), new AbortController().signal);
+    await flush();
+    await fake.wake();
+
+    expect(removed).toEqual(["reg_1"]);
+    expect(fake.logs).toEqual([`${NAME}: gone`, HOST_REMOVED]);
+    expect(fake.removedHosts).toEqual([]);
+    expect(fake.notifications).toEqual([]);
+  });
+
+  it("removes several hosts one after the other and stops after an abort", async () => {
+    const fake = goneFake({ hosts: { ok: true, hosts: [OFFLINE, OTHER_OFFLINE] } });
+    const client = new AbortController();
+    const removed: string[] = [];
+    const watch = createArchiveWatch(fake.deps, new AbortController().signal);
+    const hosts: HostList = {
+      ...hostList(removed),
+      remove: (registrationId) => {
+        removed.push(registrationId);
+        client.abort();
+        return Promise.resolve();
+      },
+    };
+
+    watch.attach(hosts, client.signal);
+    await flush();
+    await fake.wake();
+    await watch.idle();
+
+    expect(removed).toEqual(["reg_1"]);
+  });
+
+  it("removes several hosts one after the other", async () => {
+    const fake = goneFake({ hosts: { ok: true, hosts: [OFFLINE, OTHER_OFFLINE] } });
+    const removed: string[] = [];
+    let running = 0;
+    let overlapped = false;
+    const watch = createArchiveWatch(fake.deps, new AbortController().signal);
+    const hosts: HostList = {
+      ...hostList(removed),
+      remove: async (registrationId) => {
+        running += 1;
+        overlapped ||= running > 1;
+        await flush();
+        removed.push(registrationId);
+        running -= 1;
+      },
+    };
+
+    watch.attach(hosts, new AbortController().signal);
+    await flush();
+    await fake.wake();
+    while (!fake.sleeping()) {
+      // oxlint-disable-next-line no-await-in-loop
+      await flush();
+    }
+
+    expect(removed).toEqual(["reg_1", "reg_2"]);
+    expect(overlapped).toBe(false);
+    expect(fake.logs.slice(2)).toEqual([HOST_REMOVED, `${OTHER}: host removed (sandbox gone)`]);
+  });
+
+  it("logs a host it could not remember and a notification that failed", async () => {
+    const fake = goneFake({ hostRemoved: new Error("disk full"), notify: new Error("no client") });
+    const watch = createArchiveWatch(fake.deps, new AbortController().signal);
+
+    watch.attach(hostList(), new AbortController().signal);
+    await flush();
+    await fake.wake();
+
+    expect(fake.logs.slice(1)).toEqual([
+      HOST_REMOVED,
+      `remembering the removed host of ${NAME} failed: disk full`,
+      `notification for ${NAME} failed: no client`,
+    ]);
   });
 });

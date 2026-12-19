@@ -12,6 +12,13 @@ import type { PluginNotificationOpenTarget } from "@getpaseo/plugin/server";
 import { HOST_SETTINGS_SCREEN } from "../shared/removed-hosts";
 import { HOST_METADATA_KEY } from "./host";
 import {
+  describeOrphanRemoval,
+  goneSandboxes,
+  type OrphanHost,
+  type OrphanOutcome,
+  selectOrphans,
+} from "./orphan-hosts";
+import {
   describeRemoval,
   type Notification,
   type RemovalDeps,
@@ -33,7 +40,13 @@ export type SandboxState =
     }
   | { kind: "active"; workspaceId: string }
   | { kind: "stopped"; status: string }
-  | { kind: "gone" }
+  | {
+      kind: "gone";
+      /** The host to remove once the sandbox stays gone (M18). */
+      registrationId: string;
+      serverId: string | null;
+      hostStatus: string;
+    }
   | { kind: "unreachable"; reason: string }
   | { kind: "state-lost"; reason: string }
   | { kind: "creating" };
@@ -114,6 +127,23 @@ export function parseSandboxList(json: string): Map<string, string> | null {
   return status;
 }
 
+/** The state of the sbx daemon from `sbx daemon status --json`. */
+export type DaemonStatus = { running: true } | { running: false; status: string };
+
+/**
+ * Parses `sbx daemon status --json` (`{"status": "running" | "stopped", …}`), or `null` if it
+ * has no string `status`. Any status other than `running` counts as not running.
+ */
+export function parseDaemonStatus(json: string): DaemonStatus | null {
+  const document = parseJson(json);
+  if (!isRecord(document) || typeof document.status !== "string") {
+    return null;
+  }
+  return document.status === "running"
+    ? { running: true }
+    : { running: false, status: document.status };
+}
+
 /**
  * Splits the output of the remote query: the first line is `server-id <id>` (empty id when the
  * file is missing), the rest is the registry.
@@ -147,7 +177,12 @@ export function classifyLocal(input: {
   }
   const status = input.list.status.get(input.host.sandboxName);
   if (status === undefined) {
-    return { kind: "gone" };
+    return {
+      kind: "gone",
+      registrationId: input.host.registrationId,
+      serverId: input.host.serverId,
+      hostStatus: input.host.hostStatus,
+    };
   }
   if (status !== "running") {
     return { kind: "stopped", status };
@@ -279,6 +314,12 @@ function errorMessage(error: unknown): string {
 
 const INTERVAL_MS = 60_000;
 
+/** A tap opens the host list, where the user removes a host the app keeps (Paseo bug #8862). */
+const HOST_SETTINGS: PluginNotificationOpenTarget = {
+  type: "screen",
+  screenId: HOST_SETTINGS_SCREEN,
+};
+
 /** What the watch needs from the outside; the queries never throw (see `archive-probe.ts`). */
 export interface ArchiveWatchDeps {
   listSandboxHosts(
@@ -294,8 +335,8 @@ export interface ArchiveWatchDeps {
     notification: Notification & { key: string; open?: PluginNotificationOpenTarget },
   ): Promise<{ status: string }>;
   /**
-   * Remembers a host removed from the daemon, which the app keeps until the user removes it
-   * (Paseo bug #8862).
+   * Remembers a host removed from the daemon, with its sandbox (M17) or after it (M18), which the
+   * app keeps until the user removes it (Paseo bug #8862).
    */
   hostRemoved(host: { sandboxName: string; serverId: string }): Promise<void>;
   log(message: string): void;
@@ -357,9 +398,9 @@ export interface ArchiveWatch {
  * Watches the sandbox hosts while at least one client is attached: a pass right away, then one
  * `intervalMs` after the end of the previous, never overlapping. Logs a sandbox only when its
  * state changed since the last pass. After the log, removes every archived sandbox, one after the
- * other, and reports each outcome only when it changed (M17). The memory outlives a loop, so a
- * client that reconnects does not repeat known states. After `stopped` aborts no further step
- * starts.
+ * other (M17), then the hosts whose sandbox was gone in this and the previous pass (M18), and
+ * reports each outcome only when it changed. The memory outlives a loop, so a client that
+ * reconnects does not repeat known states. After `stopped` aborts no further step starts.
  */
 export function createArchiveWatch(
   deps: ArchiveWatchDeps,
@@ -371,6 +412,10 @@ export function createArchiveWatch(
   const known = new Map<string, string>();
   /** The log line of the last removal outcome per sandbox. */
   const removals = new Map<string, string>();
+  /** The sandboxes that were `gone` in the last pass that listed the hosts. */
+  let previouslyGone = new Set<string>();
+  /** The log line of the last outcome of removing an orphaned host, per sandbox. */
+  const orphanRemovals = new Map<string, string>();
   let lastFailure: string | null = null;
   let current: { controller: AbortController; done: Promise<void> } | null = null;
 
@@ -415,24 +460,86 @@ export function createArchiveWatch(
     deps.log(log);
     const removed = outcome.kind === "removed";
     if (removed && state.serverId !== null) {
-      try {
-        await deps.hostRemoved({ sandboxName: name, serverId: state.serverId });
-      } catch (error) {
-        deps.log(`remembering the removed host of ${name} failed: ${errorMessage(error)}`);
-      }
+      await rememberRemovedHost(name, state.serverId);
     }
+    await send(name, {
+      ...notification,
+      key: `removal-${name}`,
+      ...(removed ? { open: HOST_SETTINGS } : {}),
+    });
+  }
+
+  /** Remembers a removed host for the warning in the sidebar; a failure is only logged. */
+  async function rememberRemovedHost(name: string, serverId: string): Promise<void> {
     try {
-      const sent = await deps.notify({
-        ...notification,
-        key: `removal-${name}`,
-        // A tap opens the host list, where the user removes the host the app keeps.
-        ...(removed ? { open: { type: "screen", screenId: HOST_SETTINGS_SCREEN } } : {}),
-      });
+      await deps.hostRemoved({ sandboxName: name, serverId });
+    } catch (error) {
+      deps.log(`remembering the removed host of ${name} failed: ${errorMessage(error)}`);
+    }
+  }
+
+  /** Sends a notification; a failure is only logged. */
+  async function send(
+    name: string,
+    notification: Notification & { key: string; open?: PluginNotificationOpenTarget },
+  ): Promise<void> {
+    try {
+      const sent = await deps.notify(notification);
       if (sent.status !== "sent") {
         deps.log(`notification for ${name} not shown: ${sent.status}`);
       }
     } catch (error) {
       deps.log(`notification for ${name} failed: ${errorMessage(error)}`);
+    }
+  }
+
+  async function reportOrphan(orphan: OrphanHost, outcome: OrphanOutcome): Promise<void> {
+    const name = orphan.sandboxName;
+    const { log, notification } = describeOrphanRemoval(name, outcome);
+    if (orphanRemovals.get(name) === log) {
+      return;
+    }
+    orphanRemovals.set(name, log);
+    deps.log(log);
+    // Without a server id the app never knew the host, so there is nothing for the user to do.
+    if (notification === null || orphan.serverId === null) {
+      return;
+    }
+    await rememberRemovedHost(name, orphan.serverId);
+    await send(name, { ...notification, key: `orphan-${name}`, open: HOST_SETTINGS });
+  }
+
+  /**
+   * Removes the hosts whose sandbox was gone in this and the previous pass, one after the other
+   * (M18). The sandbox no longer exists, so removing its host loses nothing.
+   */
+  async function removeOrphans(
+    result: Map<string, SandboxState>,
+    hosts: HostList,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const orphans = selectOrphans(result, previouslyGone);
+    previouslyGone = goneSandboxes(result);
+    for (const name of orphanRemovals.keys()) {
+      if (!result.has(name)) {
+        orphanRemovals.delete(name);
+      }
+    }
+    for (const orphan of orphans) {
+      if (signal.aborted) {
+        return;
+      }
+      let outcome: OrphanOutcome;
+      try {
+        // One host at a time, like the rest of the pass.
+        // oxlint-disable-next-line no-await-in-loop
+        await hosts.remove(orphan.registrationId);
+        outcome = { kind: "removed" };
+      } catch (error) {
+        outcome = { kind: "failed", reason: errorMessage(error) };
+      }
+      // oxlint-disable-next-line no-await-in-loop
+      await reportOrphan(orphan, outcome);
     }
   }
 
@@ -492,6 +599,8 @@ export function createArchiveWatch(
       if (result instanceof Map) {
         // oxlint-disable-next-line no-await-in-loop
         await removeArchived(result, hosts, signal);
+        // oxlint-disable-next-line no-await-in-loop
+        await removeOrphans(result, hosts, signal);
       }
       try {
         // oxlint-disable-next-line no-await-in-loop

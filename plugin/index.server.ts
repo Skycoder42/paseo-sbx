@@ -36,8 +36,9 @@ export default function contribute(server: PluginServerContext) {
   const removedHosts = createRemovedHostStore(fileAt(removedHostsFile()), (message) =>
     console.error(`paseo-sbx: ${message}`),
   );
-  // Logs when a sandbox workspace gets archived and then removes the sandbox and its host, while a
-  // sidebar keeps `operationsEvents` open.
+  // Logs when a sandbox workspace gets archived and then removes the sandbox and its host (M17), and
+  // removes the host of a sandbox that no longer exists (M18), while a sidebar keeps
+  // `operationsEvents` open.
   const archiveWatch = createArchiveWatch(
     {
       listSandboxHosts: (hosts) => listSandboxHosts(hosts),
