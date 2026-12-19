@@ -883,6 +883,8 @@ dass Commits verloren gehen.
 
 Schlägt Schritt 1 fehl, bleibt die Sandbox stehen, und das Plugin meldet das.
 
+Umsetzung: [Plan](plans/2026-12-19-sandbox-entfernen.md).
+
 **Abnahme:**
 
 1. Commit in der Sandbox anlegen, nicht pushen, Workspace archivieren → nach dem

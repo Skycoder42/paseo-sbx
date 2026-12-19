@@ -792,6 +792,12 @@ Worauf zu achten ist:
 - **Verschwinden die Workspace-Einträge mit dem Host?** Das ist zu bestätigen:
   Verschwinden mit `host rm` auch die Einträge mit Spinner aus der App?
 
+**Nachtrag (2026-12-19, Task 1 im Plan zu M17):** Nach `sbx env rm` bleibt der
+Host als `Offline` in der App, sein Workspace-Eintrag bleibt in der
+Projektliste. Wird der Host ausgetragen (Settings → Hosts → Remove), verschwindet
+auch der Workspace-Eintrag. Das Plugin muss den Host also selbst austragen, dann
+bleibt kein toter Eintrag zurück.
+
 **Bewertung:** teilweise, Spike nötig (Aufräumen, Verhalten mit mehreren Hosts).
 Die Lösungsidee oben ist ein Kandidat dafür.
 
@@ -1199,6 +1205,11 @@ Terminal bei Abbruch:
 **Entscheidung (2026-12-02):** Das Plugin enthält dafür keine eigene Logik. Paseo
 warnt vor dem Schließen eines laufenden Terminals. Bleibt trotzdem eine Sandbox
 zurück, entfernt die Nutzerin sie selbst mit `sbx rm --force <name>`.
+
+**Nachtrag (2026-12-19, sbx v0.56.0, Task 1 im Plan zu M17):**
+`sbx env rm --force --name <name> </dev/null` im Haupt-Checkout zeigt den Plan
+und die Warnung zu nicht geholten Commits, fragt aber nicht nach und endet mit
+Exit 0. Ohne Terminal aus dem Plugin aufrufbar.
 
 **Bewertung:** geklärt. Ein Kit für paseo-sbx sollte auf Volumes verzichten.
 
