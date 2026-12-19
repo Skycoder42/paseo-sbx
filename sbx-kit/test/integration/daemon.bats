@@ -139,3 +139,18 @@ ipv4() {
   run bash -c 'grep -Ev "^(127\.[0-9.]+|::1|::ffff:127\.[0-9.]+):[0-9]+$" <<<"$1"' _ "$output"
   assert_output ""
 }
+
+@test "tar unpacks a .tar.bz2 with the daemon's PATH, like the voice models" {
+  require_daemon
+  local path
+  # PID 1 is the daemon: the startup command and the wrapper exec into node
+  path="$(docker exec "$CONTAINER" sh -c 'tr "\0" "\n" </proc/1/environ' | sed -n 's/^PATH=//p')"
+  assert [ -n "$path" ]
+
+  # Paseo unpacks the sherpa-onnx models with `tar xf <archive> -C <dir>`
+  run docker exec --env PATH="$path" --workdir /tmp "$CONTAINER" sh -c '
+    mkdir -p model && echo paseo >model/tokens.txt && tar cjf model.tar.bz2 model &&
+      rm -r model && mkdir out && tar xf model.tar.bz2 -C out && cat out/model/tokens.txt'
+  assert_success
+  assert_output paseo
+}

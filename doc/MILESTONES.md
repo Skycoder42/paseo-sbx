@@ -3,7 +3,7 @@
 > Schneidet die Umsetzung von [DESIGN.md](DESIGN.md) in kleine, prüfbare Schritte.
 > Grundlage sind die Ergebnisse der [Machbarkeitsprüfung](FEASIBILITY.md).
 
-Stand: 2026-12-18
+Stand: 2026-12-19
 
 ## Regeln für jeden Meilenstein
 

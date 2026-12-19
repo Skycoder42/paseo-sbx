@@ -96,15 +96,33 @@ os_release() {
   assert_output --regexp '^v[0-9]+\.[0-9]+\.[0-9]+$'
 }
 
-@test "The bundled node takes only glibc from the workload image" {
-  require_workload_image
+# assert_only_glibc <dir> <binary>: <dir>/bin/<binary> resolves every library
+# but glibc from <dir>/lib, in the workload image.
+assert_only_glibc() {
   local glibc='(^|/)(linux-vdso|linux-gate|ld-linux[^/ ]*|libc|libm|libdl|libpthread|librt|libresolv|libutil)[.]so'
-  run in_workload ldd /opt/paseo/node/bin/node
+  run in_workload ldd "$1/bin/$2"
   assert_success
   refute_output --partial "not found"
-  run awk -v glibc="$glibc" '$1 !~ glibc && $0 !~ "/opt/paseo/node/(bin/[.][.]/)?lib/"' <<<"$output"
+  run awk -v glibc="$glibc" -v own="$1/(bin/[.][.]/)?lib/" '$1 !~ glibc && $0 !~ own' <<<"$output"
   assert_success
   assert_output ""
+}
+
+@test "The bundled node takes only glibc from the workload image" {
+  require_workload_image
+  assert_only_glibc /opt/paseo/node node
+}
+
+@test "The bundled bzip2 takes only glibc from the workload image" {
+  require_workload_image
+  assert_only_glibc /opt/paseo/tools bzip2
+}
+
+@test "The bundled bzip2 round-trips data in the workload image" {
+  require_workload_image
+  run in_workload sh -c 'echo paseo | /opt/paseo/tools/bin/bzip2 | /opt/paseo/tools/bin/bzip2 -d'
+  assert_success
+  assert_output paseo
 }
 
 @test "paseo --version reports paseoVersion without node on the PATH" {

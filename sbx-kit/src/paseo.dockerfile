@@ -7,19 +7,27 @@ ARG PASEO_VERSION
 RUN set -eux; \
     : "${PASEO_VERSION:?must be set (args.paseoVersion in paseo.yaml)}"; \
     apt-get update; \
-    apt-get install -y --no-install-recommends patchelf; \
+    apt-get install -y --no-install-recommends patchelf bzip2; \
     rm -rf /var/lib/apt/lists/*; \
     npm install -g --prefix /opt/paseo --no-fund --no-audit --no-update-notifier "@getpaseo/cli@${PASEO_VERSION}"; \
-    mkdir -p /opt/paseo/node/bin /opt/paseo/node/lib /out/opt; \
-    cp /usr/local/bin/node /opt/paseo/node/bin/node; \
-    if ldd /usr/local/bin/node | grep 'not found'; then exit 1; fi; \
-    # Bundle every library but glibc (e.g. libatomic since Node 26). glibc is
+    # bundle <binary> <dir>: copies the binary to <dir>/bin and every library
+    # it needs but glibc (e.g. libatomic for Node 26) to <dir>/lib. glibc is
     # always in the workload image and only works with its own loader
-    ldd /usr/local/bin/node \
-      | awk '$2 == "=>" && $1 !~ /(^|\/)(linux-vdso|linux-gate|ld-linux[^\/ ]*|libc|libm|libdl|libpthread|librt|libresolv|libutil)[.]so/ { print $3 }' \
-      | while read -r lib; do cp -L "$lib" /opt/paseo/node/lib/; done; \
-    # RPATH, unlike RUNPATH, also applies to the dependencies of these libraries
-    patchelf --force-rpath --set-rpath '$ORIGIN/../lib' /opt/paseo/node/bin/node; \
+    bundle() { \
+      mkdir -p "$2/bin" "$2/lib"; \
+      cp -L "$1" "$2/bin/"; \
+      if ldd "$1" | grep 'not found'; then exit 1; fi; \
+      ldd "$1" \
+        | awk '$2 == "=>" && $1 !~ /(^|\/)(linux-vdso|linux-gate|ld-linux[^\/ ]*|libc|libm|libdl|libpthread|librt|libresolv|libutil)[.]so/ { print $3 }' \
+        | while read -r lib; do cp -L "$lib" "$2/lib/"; done; \
+      # RPATH, unlike RUNPATH, also applies to the dependencies of these libraries
+      patchelf --force-rpath --set-rpath '$ORIGIN/../lib' "$2/bin/$(basename "$1")"; \
+    }; \
+    bundle /usr/local/bin/node /opt/paseo/node; \
+    # Tools the daemon calls that the workload image lacks: bzip2 unpacks the
+    # voice models (tar xf on .tar.bz2). The wrapper appends tools/bin to PATH
+    bundle "$(command -v bzip2)" /opt/paseo/tools; \
+    mkdir -p /out/opt; \
     cp -a /opt/paseo /out/opt/; \
     rm -rf /root/.npm /root/.cache /tmp/*
 
