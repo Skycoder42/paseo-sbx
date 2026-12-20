@@ -35,12 +35,14 @@ COPY --chmod=0755 files/paseo.sh /out/usr/local/bin/paseo
 # The plugin of paseo-sbx for the sandbox (M19): only what Paseo compiles, no
 # tests and no dependencies. enable-plugin.mjs adds it to config.json on start
 COPY --chmod=0644 files/enable-plugin.mjs /out/opt/paseo/enable-plugin.mjs
-COPY --chmod=0644 paseo-plugin/paseo-plugin.json paseo-plugin/index.client.ts \
+# No --chmod here: it also applies to the directories COPY creates, and the
+# daemon (user agent) cannot enter a directory without x. The RUN sets the modes
+COPY paseo-plugin/paseo-plugin.json paseo-plugin/index.client.ts \
     /out/opt/paseo/plugins/paseo-sbx-sandbox/
-COPY --chmod=0644 paseo-plugin/client/open-in-vscode.ts \
+COPY paseo-plugin/client/open-in-vscode.ts \
     /out/opt/paseo/plugins/paseo-sbx-sandbox/client/
 
-RUN chown -R 0:0 /out
+RUN chown -R 0:0 /out && chmod -R u=rwX,go=rX /out/opt/paseo/plugins
 
 FROM scratch
 COPY --from=build /out /

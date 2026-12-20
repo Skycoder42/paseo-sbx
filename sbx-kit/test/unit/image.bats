@@ -106,6 +106,17 @@ os_release() {
   assert_output 1
 }
 
+@test "Every user can read the sandbox plugin" {
+  # The daemon runs as agent: directories need r-x, files r--, for others too
+  run bash -c 'grep " opt/paseo/plugins" "$1" |
+    awk "(\$1 ~ /^d/ && \$1 != \"drwxr-xr-x\") || (\$1 ~ /^-/ && \$1 != \"-rw-r--r--\")"' \
+    _ "$LAYER_LISTING"
+  assert_success
+  assert_output ""
+  run grep -c ' opt/paseo/plugins/paseo-sbx-sandbox/client/\?$' "$LAYER_LISTING"
+  assert_output 1
+}
+
 @test "Paseo and the bundled node enable the sandbox plugin in a new home" {
   require_workload_image
   # Like the startup command, without a config.json and without a daemon
