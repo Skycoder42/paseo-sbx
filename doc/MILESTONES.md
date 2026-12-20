@@ -967,6 +967,8 @@ protokolliert.
 `code --remote ssh-remote+<name>.sbx <pfad>` ausführt. Bekannte Fallstricke aus K2
 sind in der Anleitung dokumentiert.
 
+Umsetzung: [Plan](plans/2026-12-19-in-vscode-oeffnen.md).
+
 **Abnahme:**
 
 1. Bei einem SBX-Workspace öffnet die Aktion VS Code im richtigen Ordner der
