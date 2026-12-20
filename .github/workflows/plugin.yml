@@ -6,6 +6,8 @@ on:
       - main
     paths:
       - plugin/**
+      # Checked here too; the tests of plugin/ also run its sender
+      - sbx-kit/src/paseo-plugin/**
       - .github/workflows/plugin.yml
   workflow_call:
   workflow_dispatch:
@@ -22,11 +24,23 @@ defaults:
 
 jobs:
   check:
-    name: Check plugin
+    name: Check ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: plugin
+            dir: plugin
+          # The plugin the sbx kit installs in every sandbox (M19)
+          - name: sandbox plugin
+            dir: sbx-kit/src/paseo-plugin
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,9 +49,9 @@ jobs:
       - name: Install Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: plugin/package.json
+          node-version-file: ${{ matrix.dir }}/package.json
           cache: npm
-          cache-dependency-path: plugin/package-lock.json
+          cache-dependency-path: ${{ matrix.dir }}/package-lock.json
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
       - name: Typecheck

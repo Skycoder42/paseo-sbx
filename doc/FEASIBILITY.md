@@ -1396,6 +1396,16 @@ werden. Auf dem Entwicklungsrechner ist nichts eingeschränkt.
   vscode-remote-URI kennt Paseo nicht.
 - Das Plugin muss eine eigene Aktion bauen, etwa über `addHeaderButton` oder
   `addCommandCenterItem`.
+- **M19, Task 0 (2026-12-20):** `code --remote …` und
+  `vscode://vscode-remote/ssh-remote+<name>.sbx<pfad>` öffnen beide den Ordner in
+  der Sandbox; welcher Weg geht, hängt vom Rechner ab. Eine gestoppte Sandbox
+  startet beim Verbinden. Header-Buttons, Command-Center-Einträge, Badges und
+  Panels zeigt die App nur von Plugins auf dem Host des Workspaces
+  (`buttonMatches` in `paseo:packages/app/src/plugins/buttons/model.ts`). Ein
+  Button im Header eines SBX-Workspaces braucht also ein Plugin in der Sandbox; es
+  erreicht das Mac-Plugin über `globalThis` in der App, weil alle Plugin-Clients
+  in einem JS-Kontext laufen (nicht dokumentiert). Übersicht:
+  [Funktionsgrafik](plans/2026-12-19-in-vscode-oeffnen-flaechen.svg).
 - Ein Dev-Container-Attach scheidet aus, weil Sandboxes MicroVMs sind und für
   Docker Desktop nicht sichtbar.
 

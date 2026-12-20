@@ -17,6 +17,7 @@ import { probeSandboxDaemon } from "./server/host";
 import { busySandboxes, createOperationStore } from "./server/operations";
 import { runPreflight } from "./server/preflight";
 import { createRemovedHostStore, fileAt, removedHostsFile } from "./server/removed-hosts";
+import { findWorkspaceOnHost, openInEditor } from "./server/open-in-editor";
 import { createOnHost } from "./server/sandbox-workspace";
 import { runStart, sleep } from "./server/start";
 import { getToolVersions } from "./server/tool-versions";
@@ -24,6 +25,7 @@ import { dismissOperationRpc, operationsEvents } from "./shared/operations";
 import { preflightRpc } from "./shared/preflight";
 import { removedHostsEvents } from "./shared/removed-hosts";
 import { startRpc } from "./shared/sandbox";
+import { sandboxActionRpc } from "./shared/sandbox-actions";
 import { toolVersionsRpc } from "./shared/tool-versions";
 
 export default function contribute(server: PluginServerContext) {
@@ -72,6 +74,15 @@ export default function contribute(server: PluginServerContext) {
     const stop = removedHosts.watch((hosts) => push({ hosts: [...hosts] }));
     signal.addEventListener("abort", stop, { once: true });
   });
+  server.handle(sandboxActionRpc, (action, context) =>
+    openInEditor(action, {
+      listHosts: () => context.paseo.hosts.list(),
+      findWorkspace: (serverId, workspaceId) =>
+        findWorkspaceOnHost(context.paseo.hosts, serverId, workspaceId),
+      run: execCommand,
+      log: (message) => console.log(`paseo-sbx: ${message}`),
+    }),
+  );
   server.handle(dismissOperationRpc, ({ id }) => ({ dismissed: operations.dismiss(id) }));
   server.handle(startRpc, (input, context) =>
     runStart(input, {

@@ -962,10 +962,14 @@ protokolliert.
 
 **Ziel:** E1 („In Editor öffnen“, Pflicht) für SBX-Workspaces.
 
-**Inkrement:** Eine Aktion des Plugins (z. B. `addHeaderButton` oder
-`addCommandCenterItem`), die nur bei SBX-Workspaces erscheint und
-`code --remote ssh-remote+<name>.sbx <pfad>` ausführt. Bekannte Fallstricke aus K2
-sind in der Anleitung dokumentiert.
+**Inkrement:** Ein Header-Button „Open in VS Code“ in jedem Workspace eines
+Sandbox-Hosts, der `code --remote ssh-remote+<name>.sbx <pfad>` auf dem Mac
+ausführt (ohne `code` über die `vscode://`-URL). Header-Buttons zeigt Paseo nur von
+Plugins auf dem Host des Workspaces. Deshalb zwei Plugins: Das Kit installiert und
+aktiviert in jeder Sandbox ein minimales Plugin `paseo-sbx-sandbox`, das nur den
+Button zeigt und beim Klick eine Aktion über eine Brücke in der App an
+`paseo-sbx` auf dem Mac gibt. Der Mac prüft und führt sie aus. Bekannte
+Fallstricke aus K2 sind in der Anleitung dokumentiert.
 
 Umsetzung: [Plan](plans/2026-12-19-in-vscode-oeffnen.md).
 

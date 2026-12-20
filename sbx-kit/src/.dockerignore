@@ -1,0 +1,3 @@
+# The build copies single files of the sandbox plugin; its tooling stays out
+paseo-plugin/node_modules
+paseo-plugin/coverage

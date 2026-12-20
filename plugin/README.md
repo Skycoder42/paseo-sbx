@@ -25,6 +25,23 @@ Once the sandbox is ready and its tab closed, the plugin archives its own worksp
 
 A row at the bottom of the sidebar shows what the plugin is doing: “Checking out <branch>”, “Creating <sandbox>”, “Connecting <sandbox>” with a spinner, then “<sandbox> ready” or “<sandbox> failed”. Without an operation it shows “SBX ready”. Clicking it while the sandbox is created or connected jumps to the terminal. On “ready” it opens the workspace on the sandbox host, on “failed” it jumps to the terminal with the message; both clear the row. With several sandboxes, finished ones come first, otherwise the row follows the one that changed last. The row keeps its state across app reloads but not across plugin reloads.
 
+## Open in VS Code
+
+Every workspace on a sandbox host shows an **Open in VS Code** button in its header, next to Paseo's own editor button. It opens VS Code over Remote-SSH on `<sandbox>.sbx`, in the folder of the workspace; its integrated terminal runs in the sandbox. Local workspaces have no such button. A stopped sandbox starts when VS Code connects.
+
+Two plugins work together: the button comes from the plugin `paseo-sbx-sandbox`, which the Paseo kit installs in every sandbox and enables on each start of its daemon. A press hands the action to this plugin in the app. This plugin looks the workspace up on the sandbox hosts itself, so the sandbox can name nothing but a workspace, and runs `code --remote ssh-remote+<sandbox>.sbx <folder>` on the Mac. Without `code` on the daemon's `PATH`, it opens `vscode://vscode-remote/ssh-remote+<sandbox>.sbx<folder>` instead. The log (`paseo plugin logs paseo-sbx`) says which: `editor <sandbox>: opened with code`, `… opened via URL` or `… failed (<reason>)`. If the button reports “paseo-sbx is not running on the Mac (or too old)”, this plugin is disabled, stopped or older than the kit.
+
+Requirements:
+
+- VS Code with the Remote-SSH extension, and `sbx setup ssh` once, so that `ssh <sandbox>.sbx` works.
+- A sandbox with the Paseo kit of this repository that contains the sandbox plugin.
+
+Known pitfalls:
+
+- On macOS, Remote-SSH may reconnect in a loop; set `remote.SSH.useLocalServer` to `false`.
+- The sandbox's network policy can block downloads of the VS Code server or of extensions.
+- The button relies on Paseo running the client code of all plugins in one JavaScript context. Paseo does not document that; if a Paseo release changes it, the button reports the error above.
+
 ## Development
 
 Requires Node 24 and `jq`.
@@ -38,3 +55,5 @@ npm run dev:install    # install from this directory, or reload if installed
 npm run dev:reload     # typecheck and reload after a change
 npm run dev:uninstall
 ```
+
+The sandbox plugin lives in `sbx-kit/src/paseo-plugin/` with its own `npm ci` and `npm run check`. The tests here also run its sender against this plugin's bridge.

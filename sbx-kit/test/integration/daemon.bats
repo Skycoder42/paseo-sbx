@@ -154,3 +154,28 @@ ipv4() {
   assert_success
   assert_output paseo
 }
+
+@test "The daemon runs the sandbox plugin of paseo-sbx" {
+  require_daemon
+  local deadline=$((SECONDS + 60)) list=""
+  until jq -e '[.] | flatten | any(.id == "paseo-sbx-sandbox" and .status == "running")' \
+    <<<"$list" >/dev/null 2>&1; do
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      echo "--- paseo plugin ls --json:"
+      echo "$list"
+      echo "--- container log:"
+      docker logs "$CONTAINER" 2>&1 | tail -50
+      fail "the sandbox plugin is not running"
+    fi
+    sleep 1
+    list="$(docker exec "$CONTAINER" paseo plugin ls --json 2>&1)" || true
+  done
+}
+
+@test "Enabling the plugin keeps the relay off" {
+  require_daemon
+  run docker exec "$CONTAINER" sh -c 'cat "${PASEO_HOME:-$HOME/.paseo}/config.json"'
+  assert_success
+  run jq -c '[.daemon.relay.enabled, .pluginsEnabled]' <<<"$output"
+  assert_output '[false,true]'
+}

@@ -96,6 +96,29 @@ os_release() {
   assert_output --regexp '^v[0-9]+\.[0-9]+\.[0-9]+$'
 }
 
+@test "The layers contain the sandbox plugin without its tooling" {
+  local plugin=opt/paseo/plugins/paseo-sbx-sandbox
+  run bash -c 'cut -d" " -f3- "$1" | grep "^$2/." | grep -v "/$" | sort' _ "$LAYER_LISTING" "$plugin"
+  assert_success
+  assert_output "$plugin/client/open-in-vscode.ts"$'\n'"$plugin/index.client.ts"$'\n'"$plugin/paseo-plugin.json"
+
+  run grep -c ' opt/paseo/enable-plugin.mjs$' "$LAYER_LISTING"
+  assert_output 1
+}
+
+@test "Paseo and the bundled node enable the sandbox plugin in a new home" {
+  require_workload_image
+  # Like the startup command, without a config.json and without a daemon
+  run in_workload sh -c 'export HOME=/tmp/home && mkdir -p "$HOME" &&
+    paseo daemon config set pluginsEnabled true >/dev/null &&
+    /opt/paseo/node/bin/node /opt/paseo/enable-plugin.mjs &&
+    cat "$HOME/.paseo/config.json"'
+  assert_success
+  # Paseo's own defaults, relay off, plus the plugin
+  run jq -c '[.version, .daemon.relay.enabled, .pluginsEnabled, .plugins["paseo-sbx-sandbox"]]' <<<"$output"
+  assert_output '[1,false,true,{"source":"directory","path":"/opt/paseo/plugins/paseo-sbx-sandbox","enabled":true}]'
+}
+
 # assert_only_glibc <dir> <binary>: <dir>/bin/<binary> resolves every library
 # but glibc from <dir>/lib, in the workload image.
 assert_only_glibc() {

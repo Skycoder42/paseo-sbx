@@ -42,6 +42,8 @@ capabilities:
             export PASEO_LISTEN=127.0.0.1:6767
             SHELL="$(command -v "${{ kit.args.defaultShell }}" || echo /bin/sh)"
             export SHELL
+            { paseo daemon config set pluginsEnabled true >/dev/null &&
+              /opt/paseo/node/bin/node /opt/paseo/enable-plugin.mjs; } || true
             exec paseo daemon run
           # A startup command sees only the env names it declares, the paseo
           # daemon needs those as they are passed to its terminals and agents

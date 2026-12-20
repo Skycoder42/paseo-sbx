@@ -56,3 +56,15 @@ background_startup() {
   run sed -n 's/^ARG NODE_IMAGE=//p' "$dockerfile"
   assert_output --regexp "^.+$pinned"
 }
+
+@test "The sandbox plugin requires the Paseo version of the kit" {
+  require_cmd jq
+  local version
+  version="$(yq -r '.args.paseoVersion.default' "$descriptor")"
+
+  run jq -r '.requirements.paseo' "$kit_dir/paseo-plugin/paseo-plugin.json"
+  assert_success
+  assert_output ">=$version"
+  run jq -r '.devDependencies["@getpaseo/plugin"]' "$kit_dir/paseo-plugin/package.json"
+  assert_output "$version"
+}

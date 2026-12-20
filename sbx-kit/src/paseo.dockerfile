@@ -32,6 +32,13 @@ RUN set -eux; \
     rm -rf /root/.npm /root/.cache /tmp/*
 
 COPY --chmod=0755 files/paseo.sh /out/usr/local/bin/paseo
+# The plugin of paseo-sbx for the sandbox (M19): only what Paseo compiles, no
+# tests and no dependencies. enable-plugin.mjs adds it to config.json on start
+COPY --chmod=0644 files/enable-plugin.mjs /out/opt/paseo/enable-plugin.mjs
+COPY --chmod=0644 paseo-plugin/paseo-plugin.json paseo-plugin/index.client.ts \
+    /out/opt/paseo/plugins/paseo-sbx-sandbox/
+COPY --chmod=0644 paseo-plugin/client/open-in-vscode.ts \
+    /out/opt/paseo/plugins/paseo-sbx-sandbox/client/
 
 RUN chown -R 0:0 /out
 

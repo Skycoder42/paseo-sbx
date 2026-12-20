@@ -13,6 +13,12 @@ kits:
 
 The kit version is the Paseo version. A kit change without a new Paseo release republishes the same version, so `<version>` and `latest` can move to a new digest. Only `<version>-<sha>` (for example `0.17.4-<commit-sha>`) never changes. To pin, use that tag or the digest (`docker.io/skycoder42/sbx-kit-paseo@sha256:…`).
 
+## Plugin for paseo-sbx
+
+The kit also installs the Paseo plugin `paseo-sbx-sandbox` under `/opt/paseo/plugins/paseo-sbx-sandbox`. It adds an **Open in VS Code** button to every workspace of the sandbox; the button works together with the [paseo-sbx](https://github.com/Skycoder42/paseo-sbx/tree/main/plugin) plugin on your Mac. Without that plugin, the button only reports that it is missing.
+
+Before each start of the daemon, the kit runs `paseo daemon config set pluginsEnabled true` in the sandbox, which also writes Paseo's default `~/.paseo/config.json` if there is none, and then adds the plugin there, enabled; other settings stay as they are. `paseo plugin disable paseo-sbx-sandbox` therefore lasts only until the next start of the sandbox.
+
 ## Verify
 
 Every published kit is signed and has a build provenance attestation from the `main` branch of this repository:

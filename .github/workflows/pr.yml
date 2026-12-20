@@ -25,7 +25,9 @@ jobs:
           set -euo pipefail
           all="sbx-kits.yml plugin.yml workflows.yml"
           case "$HEAD_REF" in
-            renovate/sbx | renovate/sbx-frontends) workflows="sbx-kits.yml" ;;
+            # renovate/sbx also updates the sandbox plugin, checked by plugin.yml
+            renovate/sbx) workflows="sbx-kits.yml plugin.yml" ;;
+            renovate/sbx-frontends) workflows="sbx-kits.yml" ;;
             renovate/plugin) workflows="plugin.yml" ;;
             renovate/workflows) workflows="workflows.yml" ;;
             renovate/paseo) workflows="sbx-kits.yml plugin.yml" ;;

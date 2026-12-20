@@ -59,9 +59,9 @@
       "versioningTemplate": "semver"
     },
     {
-      "description": "Minimum Paseo version of the plugin, follows the Paseo version it is built against",
+      "description": "Minimum Paseo version of both plugins, follows the Paseo version they are built against",
       "customType": "regex",
-      "managerFilePatterns": ["/^plugin/paseo-plugin\\.json$/"],
+      "managerFilePatterns": ["/^(plugin|sbx-kit/src/paseo-plugin)/paseo-plugin\\.json$/"],
       "matchStrings": ["\"paseo\":\\s*\">=(?<currentValue>\\d+\\.\\d+\\.\\d+)\""],
       "depNameTemplate": "@getpaseo/plugin",
       "datasourceTemplate": "npm",
