@@ -3,6 +3,6 @@
   "name": "Paseo SBX (sandbox)",
   "description": "Part of paseo-sbx that runs in the sandbox: buttons that act on the Mac",
   "requirements": {
-    "paseo": ">=0.21.3"
+    "paseo": ">=0.22.2"
   }
 }

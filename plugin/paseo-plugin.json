@@ -3,6 +3,6 @@
   "name": "Paseo SBX",
   "description": "Runs workspaces in sbx sandboxes",
   "requirements": {
-    "paseo": ">=0.21.3"
+    "paseo": ">=0.22.2"
   }
 }
