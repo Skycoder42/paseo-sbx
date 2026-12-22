@@ -1409,6 +1409,10 @@ werden. Auf dem Entwicklungsrechner ist nichts eingeschränkt.
 - Ein Dev-Container-Attach scheidet aus, weil Sandboxes MicroVMs sind und für
   Docker Desktop nicht sichtbar.
 
+- **M19, Abnahme 3 (2026-12-20):** Die getesteten Extensions laufen alle in
+  der Sandbox. Der Button kommt von einem Plugin in der Sandbox; die App fragt
+  dafür je neuer Sandbox einmal nach der Freigabe.
+
 **Bewertung:** teilweise, Spike nötig (eigene Aktion, Extensions)
 
 **Blocker-Potenzial:** mittel
@@ -1419,7 +1423,8 @@ werden. Auf dem Entwicklungsrechner ist nichts eingeschränkt.
 
 **Ergebnis:**
 
-- Docker nennt Cursor und weitere Tools mit SSH-Remote.
+- Docker nennt Cursor und weitere Tools mit SSH-Remote. In M19 nicht geprüft
+  (nicht relevant); die Aktion hat schon ein Feld `editor` für weitere Editoren.
 - Bei Zed (`zed ssh://<name>.sbx/<pfad>`) und JetBrains Gateway wird vermutet,
   dass es geht.
 - Finder, Xcode und Android Studio scheiden praktisch aus.

@@ -3,7 +3,7 @@
 > Schneidet die Umsetzung von [DESIGN.md](DESIGN.md) in kleine, prüfbare Schritte.
 > Grundlage sind die Ergebnisse der [Machbarkeitsprüfung](FEASIBILITY.md).
 
-Stand: 2026-12-19
+Stand: 2026-12-22
 
 ## Regeln für jeden Meilenstein
 
@@ -62,7 +62,7 @@ Alle Abnahmen nutzen dieselbe Umgebung, damit Ergebnisse vergleichbar bleiben.
 | M17 ✅ | Sandbox entfernen | Beim Archivieren werden Commits gesichert, Sandbox und Host entfernt. | P3, S7, H3 |
 | M18 ✅ | Verwaiste Hosts aufräumen | Hosts, deren Sandbox nicht mehr existiert, verschwinden automatisch. | H3 |
 | **Phase E – Pflicht-Features** ||||
-| M19 | In VS Code öffnen | Eine Aktion öffnet den SBX-Workspace in VS Code. | K2 |
+| M19 ✅ | In VS Code öffnen | Eine Aktion öffnet den SBX-Workspace in VS Code. | K2 |
 | M20 | Versionsabgleich | Passt die Paseo-Version des Kits nicht, bricht das Anlegen mit klarer Meldung ab. | H5 |
 | M21 | Workspace-Setup | Setup-Befehle laufen nach dem Anlegen in der Sandbox. | W4 |
 | M22 | Einstellungen übernehmen | Festgelegte Paseo-Einstellungen gelten auch im SBX-Workspace. | H7 |
@@ -958,7 +958,7 @@ protokolliert.
 
 ## Phase E – Pflicht-Features
 
-### M19 – In VS Code öffnen
+### M19 – In VS Code öffnen ✅
 
 **Ziel:** E1 („In Editor öffnen“, Pflicht) für SBX-Workspaces.
 
@@ -981,6 +981,21 @@ Umsetzung: [Plan](plans/2026-12-19-in-vscode-oeffnen.md).
 3. Ergebnis zu Extensions (welche laufen, welche blockiert sind) ist festgehalten.
 4. Festgehalten ist, welche weiteren Editoren sich auf demselben Weg anbinden
    lassen (E2, optional).
+
+**Ergebnis (2026-12-20):** Abnahme 1–3 bestanden, 4 nicht getestet (nicht
+relevant). Der Header-Button „Open in VS Code“ kommt von einem zweiten Plugin
+`paseo-sbx-sandbox`, das das Kit in jeder Sandbox installiert und bei jedem Start
+aktiviert; Paseo zeigt Header-Buttons nur von Plugins auf dem Host des
+Workspaces. Der Button gibt die Aktion über `globalThis` in der App an
+`paseo-sbx` auf dem Mac, der den Workspace selbst auf den Sandbox-Hosts sucht und
+`code --remote …` startet, ohne `code` die `vscode://`-URL. Beobachtungen:
+
+- Zu 1: Für jede neue Sandbox fragt die App einmal „Allow plugin in this app?“
+  für `paseo-sbx-sandbox`; Paseo speichert die Freigabe je Host und Plugin.
+  Abschalten nur global (Settings → General → Run plugins without asking).
+- Zu 3: Alle getesteten Extensions laufen in der Sandbox (K2).
+- URL-Fallback, Fehlermeldung bei deaktiviertem Mac-Plugin und Aktivierung nach
+  einem Neustart der Sandbox geprüft (Plan, Abnahme 5–7).
 
 ### M20 – Versionsabgleich
 

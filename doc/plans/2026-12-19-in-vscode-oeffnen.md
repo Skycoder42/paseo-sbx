@@ -240,7 +240,7 @@ Tests, `.dockerignore` im Kit-Kontext; `plugin.yml`, `pr.yml`
   meldet das Plugin als laufend.
 - [x] README des Kits: Plugin und Abschalten (`paseo plugin disable` wirkt bis
   zum nächsten Start).
-- [ ] Nutzer: Kit lokal bauen, Test-Repo darauf zeigen lassen.
+- [x] Nutzer: Kit lokal bauen, Test-Repo darauf zeigen lassen.
 
 ### Task 5: Doku
 
@@ -249,7 +249,7 @@ Tests, `.dockerignore` im Kit-Kontext; `plugin.yml`, `pr.yml`
   Fallstricken aus K2.
 - [x] MILESTONES M19: Inkrement auf zwei Plugins umstellen.
 - [x] FEASIBILITY K2: Ergebnis Task 0.
-- [ ] FEASIBILITY K2: Abnahme 3; K3: Abnahme 4 (nach der Abnahme).
+- [x] FEASIBILITY K2: Abnahme 3; K3: Abnahme 4 (nicht getestet).
 
 ## Abnahme
 
@@ -274,6 +274,33 @@ Plugin angelegt, dazu ein lokaler Workspace L im selben Projekt.
    laufend, auch nach einem Neustart der Sandbox; `~/.paseo/config.json` in der
    Sandbox hat `daemon.relay.enabled: false` (ersetzt die Prüfungen aus Task 1).
 8. `npm run check` in beiden Plugins und die bats-Tests sind grün.
+
+### Ergebnis Abnahme
+
+**2026-12-20** (Nutzer, Kit lokal gebaut):
+
+1. Funktioniert. Beim ersten Öffnen eines Workspaces der Sandbox fragt die App
+   „Allow plugin in this app?“ für `paseo-sbx-sandbox` auf dem Host der Sandbox.
+   Grund: Die App fragt einmal je `(serverId, pluginId)` und speichert die
+   Antwort in der App (`paseo:packages/app/src/plugins/execution-approval/store.ts`,
+   v0.21.3). Jede neue Sandbox ist ein neuer Host, also eine Frage je Sandbox.
+   Kein Plugin kann die Freigabe vorab erteilen; global abschalten lässt sie sich
+   nur über **Settings → General → Run plugins without asking** (gilt für alle
+   Hosts). In `plugin/README.md` dokumentiert.
+2. Korrekt.
+3. Alle getesteten Extensions laufen in der Sandbox.
+4. Nicht getestet (Entscheidung des Nutzers, nicht relevant). K3 bleibt bei der
+   Vermutung.
+5. Funktioniert: Mit einem vorübergehend nicht vorhandenen Befehl statt `code`
+   öffnet der Klick VS Code über die `vscode://`-URL. Testcode wieder entfernt.
+6. Funktioniert.
+7. Funktioniert: `paseo plugin ls` in der Sandbox zeigt `paseo-sbx-sandbox`
+   `running`/`enabled`; `config.json` hat Paseos Standard (`relay.enabled:
+   false`), `pluginsEnabled: true` und den Plugin-Eintrag. Nach einem Neustart
+   der Sandbox läuft das Plugin wieder.
+8. `npm run check` in beiden Plugins (585 und 21 Tests) und die bats-Unit-Tests
+   ohne Docker (`descriptor.bats`, `enable-plugin.bats`) lokal grün. Image- und
+   Integrationstests laufen in CI.
 
 Nach der Abnahme: Ergebnis in MILESTONES.md bei M19 eintragen, Test-Sandboxes
 mit `sbx rm --force` und Test-Hosts mit `paseo host rm` entfernen.

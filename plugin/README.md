@@ -38,6 +38,8 @@ Requirements:
 
 Known pitfalls:
 
+- For each new sandbox, the app asks once “Allow plugin in this app?” for `paseo-sbx-sandbox` on that sandbox's host. Paseo stores the answer per host and plugin in the app; a new sandbox is a new host. Click **Allow**; with **Don't allow**, that sandbox has no button. **Settings → General → Run plugins without asking** skips the question for every plugin on every host.
+
 - On macOS, Remote-SSH may reconnect in a loop; set `remote.SSH.useLocalServer` to `false`.
 - The sandbox's network policy can block downloads of the VS Code server or of extensions.
 - The button relies on Paseo running the client code of all plugins in one JavaScript context. Paseo does not document that; if a Paseo release changes it, the button reports the error above.
