@@ -9,7 +9,7 @@
     "validate": "renovate-config-validator --strict --no-global ../../renovate.json"
   },
   "dependencies": {
-    "renovate": "^45.3.2"
+    "renovate": "^45.54.1"
   },
   "allowScripts": {
     "re2": true,
