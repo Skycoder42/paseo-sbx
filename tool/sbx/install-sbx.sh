@@ -6,7 +6,7 @@ set -euo pipefail
 # Updated by Renovate. It lives here and not in the workflow, because Renovate
 # runs with the GITHUB_TOKEN, which may not push changes to workflow files -
 # such updates would never get a branch.
-SBX_VERSION=0.56.0
+SBX_VERSION=0.57.0
 
 # Docker's apt signing key, fingerprint
 # 9DC8 5822 9FC7 DD38 854A E2D8 8D81 803C 0EBF CD88
