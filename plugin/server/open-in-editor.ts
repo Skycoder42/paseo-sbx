@@ -13,7 +13,7 @@ import { COMMAND_TIMEOUT_MS, describeFailure, type RunCommand } from "./run-comm
 /** What `paseo.hosts.client(serverId).workspaces.ref(id).refresh()` returns, as read here. */
 export interface WorkspaceDescriptor {
   workspaceDirectory?: string | null;
-  projectRootPath: string;
+  projectRootPath: string | null;
 }
 
 export interface OpenInEditorDeps {
@@ -81,7 +81,7 @@ export function checkDirectory(directory: string): string | null {
 }
 
 type Located =
-  | { kind: "found"; sandboxName: string; directory: string }
+  | { kind: "found"; sandboxName: string; directory: string | null }
   | { kind: "missing"; reason: string };
 
 /** Asks every online sandbox host for the workspace; the first host in the list that has it wins. */
@@ -111,7 +111,7 @@ async function locate(workspaceId: string, deps: OpenInEditorDeps): Promise<Loca
       return {
         kind: "found",
         sandboxName,
-        directory: workspace.workspaceDirectory || workspace.projectRootPath,
+        directory: workspace.workspaceDirectory || workspace.projectRootPath || null,
       };
     }
     if (error !== null) {
@@ -141,11 +141,12 @@ export async function openInEditor(
   const { sandboxName, directory } = located;
   const subject = `editor ${sandboxName}`;
   const badName = SANDBOX_NAME.test(sandboxName) ? null : "invalid sandbox name";
-  const badDirectory = checkDirectory(directory);
+  const badDirectory = directory === null ? "is unknown" : checkDirectory(directory);
   const invalid = badName ?? (badDirectory === null ? null : `directory ${badDirectory}`);
-  if (invalid !== null) {
-    deps.log(`${subject}: failed (${invalid})`);
-    return { status: "failed", message: `Cannot open the workspace: ${invalid}` };
+  if (invalid !== null || directory === null) {
+    const reason = invalid ?? "directory is unknown";
+    deps.log(`${subject}: failed (${reason})`);
+    return { status: "failed", message: `Cannot open the workspace: ${reason}` };
   }
   try {
     await deps.run("code", ["--remote", `ssh-remote+${sshHost(sandboxName)}`, directory], {

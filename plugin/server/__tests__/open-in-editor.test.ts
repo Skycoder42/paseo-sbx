@@ -163,6 +163,7 @@ describe("openInEditor", () => {
     ["relative", "repos/my-app", "directory is not absolute"],
     ["with ..", "/Users/me/../etc", "directory contains .."],
     ["with a newline", "/Users/me/a\nb", "directory contains control characters"],
+    ["missing", null, "directory is unknown"],
   ])("refuses a %s directory", async (_case, directory, reason) => {
     const { deps, run, log } = setUp({
       workspaces: { srv_a: { wks_a: { projectRootPath: directory } } },
