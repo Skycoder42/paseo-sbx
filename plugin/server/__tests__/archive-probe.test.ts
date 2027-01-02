@@ -1,6 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { execFile } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { listSandboxHosts, listSandboxes, readSandbox, REMOTE_SCRIPT } from "../archive-probe";
-import type { HostEntry } from "../archive-watch";
+import { type HostEntry, parseRemoteOutput } from "../archive-watch";
 import { COMMAND_TIMEOUT_MS, type RunCommand } from "../run-command";
 
 const NAME = "my-app-main-k3f9";
@@ -151,14 +156,14 @@ describe("readSandbox", () => {
     );
   });
 
-  it("reads the daemon id and registry from the Paseo home, exiting 3 without registry", () => {
-    expect(REMOTE_SCRIPT).toBe(
-      [
-        'home="${PASEO_HOME:-$HOME/.paseo}"',
-        `printf 'server-id %s\\n' "$(cat "$home/server-id" 2>/dev/null)"`,
-        'cat "$home/projects/workspaces.json" 2>/dev/null || exit 3',
-      ].join("\n"),
-    );
+  it("reads the daemon id first, then the registry from paseo.db", () => {
+    const lines = REMOTE_SCRIPT.split("\n");
+    expect(lines.slice(0, 3)).toEqual([
+      'home="${PASEO_HOME:-$HOME/.paseo}"',
+      `printf 'server-id %s\\n' "$(cat "$home/server-id" 2>/dev/null)"`,
+      '[ -f "$home/paseo.db" ] || exit 3',
+    ]);
+    expect(lines.at(-1)).toMatch(/^exec "\$node" --no-warnings -e '[^']*' "\$home\/paseo\.db"$/);
   });
 
   it("reports a missing server id as null", async () => {
@@ -194,5 +199,76 @@ describe("readSandbox", () => {
     const result = await readSandbox(NAME, failing({ code: "ENOENT" }));
     expect(result.kind).toBe("failed");
     expect(result.kind === "failed" && result.reason).toMatch(/^ssh was not found on PATH/);
+  });
+});
+
+describe("REMOTE_SCRIPT in a shell", () => {
+  let home: string;
+
+  beforeEach(async () => {
+    home = await mkdtemp(join(tmpdir(), "paseo-home-"));
+  });
+
+  afterEach(async () => {
+    await rm(home, { recursive: true, force: true });
+  });
+
+  function runScript(): Promise<{ code: number; stdout: string }> {
+    return new Promise((resolve, reject) => {
+      execFile(
+        "sh",
+        ["-c", REMOTE_SCRIPT],
+        // The Node running the tests stands in for the kit's Node under /opt/paseo.
+        {
+          env: {
+            ...process.env,
+            PASEO_HOME: home,
+            PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
+          },
+        },
+        (error, stdout) => {
+          if (error !== null && typeof error.code !== "number") {
+            reject(error);
+            return;
+          }
+          resolve({ code: error === null ? 0 : (error.code as number), stdout });
+        },
+      );
+    });
+  }
+
+  function createDatabase(sql: string): void {
+    const db = new DatabaseSync(join(home, "paseo.db"));
+    db.exec(sql);
+    db.close();
+  }
+
+  it("prints the daemon id and the registry as a JSON array, archived_at from the column", async () => {
+    await writeFile(join(home, "server-id"), "srv_1\n");
+    createDatabase(`
+      CREATE TABLE workspaces (workspace_id TEXT PRIMARY KEY, archived_at TEXT, record_json TEXT NOT NULL);
+      INSERT INTO workspaces VALUES
+        ('wks_1', NULL, '{"workspaceId":"wks_1","cwd":"/a","metadata":{"k":1}}'),
+        ('wks_2', '2027-01-02T09:00:00.000Z', '{"workspaceId":"wks_2","archivedAt":null}');
+    `);
+
+    const { code, stdout } = await runScript();
+    const { serverId, registry } = parseRemoteOutput(stdout);
+    expect(code).toBe(0);
+    expect(serverId).toBe("srv_1");
+    expect(JSON.parse(registry)).toEqual([
+      { workspaceId: "wks_1", cwd: "/a", metadata: { k: 1 }, archivedAt: null },
+      { workspaceId: "wks_2", archivedAt: "2027-01-02T09:00:00.000Z" },
+    ]);
+  });
+
+  it("exits 3 without any registry", async () => {
+    expect((await runScript()).code).toBe(3);
+  });
+
+  it("exits 3 for a database without workspaces table", async () => {
+    createDatabase("CREATE TABLE agents (id TEXT)");
+
+    expect((await runScript()).code).toBe(3);
   });
 });

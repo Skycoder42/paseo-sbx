@@ -997,6 +997,23 @@ Workspaces. Der Button gibt die Aktion über `globalThis` in der App an
 - URL-Fallback, Fehlermeldung bei deaktiviertem Mac-Plugin und Aktivierung nach
   einem Neustart der Sandbox geprüft (Plan, Abnahme 5–7).
 
+### M19.5 – VS Code: Profil je Repo
+
+**Ziel:** VS Code ist in einer neuen Sandbox ohne Handarbeit nutzbar: Ein Repo
+legt das VS-Code-Profil fest, und es ist geklärt, welche Einstellungen
+Extensions automatisch in die Sandbox bringen.
+
+**Inkrement:**
+
+- Kleinschrittige Tests der VS-Code-Einstellungen (`remote.*`, Empfehlungen,
+  Profile), je nach Ort der Einstellung und mit und ohne Profil.
+- `paseo.json` → `paseo-sbx.vscode.profile`; „Open in VS Code“ ruft dann
+  `code --profile <name> --remote …` auf.
+
+Umsetzung: [Plan](plans/2026-12-24-vscode-profil.md).
+
+**Abnahme:** siehe Plan.
+
 ### M20 – Versionsabgleich
 
 **Ziel:** App und Sandbox-Daemon laufen nicht unbemerkt auseinander (H5). Renovate
